@@ -1,0 +1,51 @@
+"shopping-close" type="button" class="close-button" aria-label="Đóng tính tổng">×</button></div>
+    <div class="shopping-body">
+      <button type="button" id="shopping-open-app" class="shopping-app">Mở app Shopee <span>↗</span></button>
+      <p class="shopping-hint">Dán link, nhập giá và số lượng. Bấm Truy cập để chọn phân loại và tự thêm vào giỏ trên sàn.</p>
+      <div id="shopping-rows"></div>
+      <button type="button" id="shopping-add" class="shopping-add">＋ Thêm sản phẩm</button>
+      <p id="shopping-status" class="shopping-status" role="status" aria-live="polite"></p>
+    </div>
+    <div class="shopping-foot"><span>Tổng số tiền sản phẩm dự kiến</span><strong id="shopping-total">0 ₫</strong><p id="shopping-total-note">Nhập giá để tính tổng.</p><small>Chưa trừ mã giảm giá, chưa gồm phí vận chuyển. Kiểm tra hai shop khác nhau trên sàn.</small><div class="shopping-save-row"><span id="shopping-save-status" role="status"></span><button type="button" id="shopping-save">Lưu danh sách</button></div></div>
+  </dialog>
+  <dialog id="editor" class="sheet">
+    <form id="card-form" novalidate>
+      <div class="sheet-header"><div><p class="eyebrow">THÔNG TIN THẺ</p><h2 id="editor-title">Thêm thẻ mới</h2></div><button type="button" id="close-editor" class="close-button" aria-label="Đóng">×</button></div>
+      <div class="sheet-body">
+        <div id="form-error" class="form-error" role="alert" hidden></div>
+        <label class="field">Tên thẻ / Bank<input name="bank" id="bank" placeholder="Ví dụ: VIB Cashback" maxlength="60" autocomplete="off" required><span class="field-hint">Ghi cả dòng thẻ để phân biệt nhiều thẻ cùng ngân hàng.</span></label>
+        <label class="field">Đuôi thẻ<input name="last4" id="last4" placeholder="4 số cuối, ví dụ 1234" inputmode="numeric" maxlength="4" autocomplete="off" required></label>
+        <label class="field">Hạn mức cấp ban đầu<div class="money-input"><input name="limit" id="limit" placeholder="0" inputmode="numeric" autocomplete="off" required><span>VND</span></div></label>
+        <label class="field">Hạn mức còn lại<div class="money-input"><input name="available" id="available" placeholder="0" inputmode="numeric" autocomplete="off" required><span>VND</span></div></label>
+        <label class="field">Ngày sao kê hàng tháng<select name="statementDay" id="statementDay" required></select></label>
+        <label class="field">Kỳ sao kê đang theo dõi<input name="cycleMonth" id="cycleMonth" type="month"><span class="field-hint">App tự chuyển sang tháng tiếp theo khi kỳ hiện tại đã đáo đủ. Chỉ chỉnh tay khi ngân hàng đổi ngày/kỳ sao kê.</span></label>
+        <label class="field">Số ngày từ sao kê đến hạn thanh toán<input name="graceDays" id="graceDays" type="number" min="1" max="60" inputmode="numeric" placeholder="Tự nhận diện theo loại thẻ"><span id="grace-hint" class="field-hint">App sẽ tự gợi ý theo tên thẻ. Có thể sửa theo hạn thực tế trên sao kê ngân hàng.</span></label>
+        <label class="check-field"><input type="checkbox" id="card-remind" checked> Nhắc thanh toán cho thẻ này</label>
+        <label class="field">Dư nợ<div class="money-input"><input name="debt" id="debt" placeholder="0" inputmode="numeric" autocomplete="off" required><span>VND</span></div><span class="field-hint">Nhập theo ứng dụng ngân hàng. Dư nợ không tự suy ra từ hạn mức còn lại.</span></label>
+        <fieldset class="color-field"><legend>Màu thẻ</legend><div id="color-options" class="color-options"></div></fieldset>
+        <section id="payment-section" class="payment-section" hidden>
+          <div class="payment-head"><div><p class="eyebrow">ĐÁO / THANH TOÁN</p><h3>Theo dõi kỳ hiện tại</h3></div><span id="payment-status" class="payment-status"></span></div>
+          <div class="payment-progress"><div class="payment-progress-bar" id="payment-progress-bar"></div></div>
+          <div class="payment-stats"><div><span>Cần thanh toán</span><strong id="cycle-debt">0 ₫</strong></div><div><span>Đã trả</span><strong id="paid-total">0 ₫</strong></div><div><span>Còn lại</span><strong id="remaining-total">0 ₫</strong></div></div>
+          <div class="payment-entry">
+            <label class="field">Số tiền vừa thanh toán<div class="money-input"><input id="payment-amount" placeholder="Ví dụ 25.000.000" inputmode="numeric" autocomplete="off"><span>VND</span></div></label>
+            <label class="field">Ngày thanh toán<input id="payment-date" type="date"></label>
+            <label class="field">Ghi chú (không bắt buộc)<input id="payment-note" maxlength="120" placeholder="Ví dụ: Đáo lần 1"></label>
+            <button type="button" id="add-payment" class="primary-button">+ Ghi nhận thanh toán</button>
+          </div>
+          <div id="payment-history" class="payment-history"></div>
+          <button type="button" id="reset-cycle" class="secondary-button reset-cycle">Bắt đầu kỳ thanh toán mới</button>
+        </section>
+        <p class="field-hint">Số tiền tính bằng đồng, ví dụ 50.000.000. Có thể nhập số âm cho dư nợ hoặc hạn mức còn lại nếu ngân hàng hiển thị như vậy.</p>
+      </div>
+      <div class="sheet-footer"><button type="button" id="delete-card" class="delete-button" hidden>Xóa thẻ</button><button type="submit" id="save-card" class="primary-button">Lưu thẻ</button></div>
+    </form>
+  </dialog>
+  <dialog id="pending-dialog" class="pending-dialog">
+    <div class="pending-dialog-head"><div><p class="eyebrow">CẦN ĐÁO</p><h2 id="pending-dialog-title">Thẻ chưa đáo</h2></div><button type="button" id="close-pending" class="close-button" aria-label="Đóng">×</button></div>
+    <div id="pending-dialog-list" class="pending-dialog-list"></div>
+  </dialog>
+  <dialog id="quick-pay-dialog" class="quick-pay-dialog">
+    <div class="quick-pay-head"><div><p class="eyebrow">THANH TOÁN NHANH</p><h2>Ghi nhận thanh toán</h2></div><button type="button" id="close-quick-pay" class="close-button" aria-label="Đóng">×</button></div>
+    <div class="quick-pay-body">
+      <div class="quick-pay-ca
