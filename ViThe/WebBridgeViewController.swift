@@ -135,11 +135,20 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     }
 
     private func openService(_ service: String, id: String) {
+        if service == "zalopay" {
+            let controller = ZaloPayViewController()
+            let nav = UINavigationController(rootViewController: controller)
+            nav.modalPresentationStyle = .pageSheet
+            present(nav, animated: true) {
+                self.reply(id: id, data: ["opened": true, "destination": "autofill"])
+            }
+            return
+        }
+
         let targets: [String: (String?, String)] = [
             "shopee": ("shopee://", "https://shopee.vn/"),
             "lazada": ("lazada://", "https://www.lazada.vn/"),
-            "tiki": ("tiki://", "https://tiki.vn/"),
-            "zalopay": ("zalopay://", "https://zalopay.vn/nap-dien-thoai")
+            "tiki": ("tiki://", "https://tiki.vn/")
         ]
         guard let target = targets[service] else {
             reply(id: id, error: "Dịch vụ không hợp lệ."); return
