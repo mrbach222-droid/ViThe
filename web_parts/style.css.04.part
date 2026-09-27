@@ -1,0 +1,25 @@
+idth .25s ease}.payment-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:18px}.payment-stats div{background:white;border:1px solid var(--line);border-radius:11px;padding:10px 8px}.payment-stats span{display:block;font-size:8px;color:var(--muted);margin-bottom:5px}.payment-stats strong{display:block;font-size:11px;overflow-wrap:anywhere}.payment-entry{border-top:1px solid var(--line);padding-top:17px}.payment-entry .field{margin-bottom:12px}.payment-entry .primary-button{width:100%}.payment-history{display:grid;gap:7px;margin-top:15px}.payment-history-title{font-size:11px;font-weight:700;color:#5c6d75;margin-bottom:2px}.payment-history-row{display:flex;align-items:center;gap:8px;background:white;border:1px solid var(--line);border-radius:10px;padding:10px}.payment-history-row>div{min-width:0;flex:1}.payment-history-row strong{display:block;font-size:12px}.payment-history-row span{display:block;font-size:9px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}.payment-delete{background:#fff0f2;color:var(--danger);border-radius:8px;width:31px;height:31px;font-size:16px;flex-shrink:0}.reset-cycle{width:100%;margin-top:14px;font-size:11px}.pay-summary{margin-top:11px;padding-top:10px;border-top:1px dashed #e4e9e7;display:flex;justify-content:space-between;gap:8px;font-size:9px;color:#78868d}.pay-summary strong{color:var(--accent);font-size:10px}.pay-summary.done strong{color:#167365}.card-item.payment-done{border-color:#cfe5dc}.paid-badge{background:#e3f3ec!important;color:#167365!important}
+
+/* v1.2 - ưu tiên thẻ chưa thanh toán, đậm dần theo mốc 45 ngày từ sao kê */
+.card-item.needs-payment{border-width:1.5px;box-shadow:0 7px 22px rgba(114,75,26,.09)}
+.attention-banner{margin:-18px -17px 16px;padding:9px 13px;border-radius:18px 18px 0 0;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:9px;letter-spacing:.2px}
+.attention-banner span{font-weight:800}.attention-banner strong{font-size:10px;white-space:nowrap}
+.card-item.urgency-0{border-color:#eadfbd;background:#fffdf7}.urgency-0 .attention-banner{background:#f7f0dc;color:#8a6c1f}
+.card-item.urgency-1{border-color:#e8cf9a;background:#fffbf2}.urgency-1 .attention-banner{background:#f8e8c5;color:#94651b}
+.card-item.urgency-2{border-color:#e6b77e;background:#fff8ef}.urgency-2 .attention-banner{background:#f8d9ae;color:#9b5819}
+.card-item.urgency-3{border-color:#e29a70;background:#fff5ef}.urgency-3 .attention-banner{background:#f6c5a9;color:#a64b25}
+.card-item.urgency-4{border-color:#db766d;background:#fff2f1}.urgency-4 .attention-banner{background:#f3aba5;color:#9e332f}
+.card-item.urgency-5{border-color:#c74e52;background:#fff0f1;box-shadow:0 8px 25px rgba(155,44,48,.14)}.urgency-5 .attention-banner{background:#df7377;color:#fff}.urgency-5 .attention-banner strong{color:#fff}
+.card-item.needs-payment .pay-summary:not(.done) strong{font-weight:800}
+
+/* v1.3 - deadline theo từng dòng thẻ */
+.attention-banner strong{font-variant-numeric:tabular-nums}
+#graceDays{font-variant-numeric:tabular-nums}
+
+/* iOS: prevent automatic focus zoom on form controls */
+@supports (-webkit-touch-callout:none){input,select,textarea{font-size:16px!important}}
+
+/* v1.5: trạng thái đáo đủ nổi bật */
+.pay-summary.done strong{font-size:11px!important;font-weight:900!important;letter-spacing:.15px;color:#0b7b67!important}.card-item.payment-done .pay-summary{border-top-color:#c9e6dc}.payment-status.done{font-weight:900!important}
+
+/* v1.6 - bảng tiến độ đáo thẻ
