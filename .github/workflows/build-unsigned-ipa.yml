@@ -7,6 +7,7 @@ on:
     paths:
       - "ViThe/**"
       - "web/**"
+      - "web_parts/**"
       - "project.yml"
       - ".github/workflows/build-unsigned-ipa.yml"
 
@@ -15,6 +16,25 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Rebuild baseline web assets
+        run: |
+          cat web_parts/index.html.*.part > web/index.html
+          cat web_parts/style.css.*.part > web/style.css
+          cat web_parts/app.js.*.part > web/app.js
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("web/app.js")
+          s=p.read_text()
+          s=s.replace("toast('iPhone đã nhận lịch thử sau 10 giây.')", "toast('Đã lên lịch 4 thông báo thử, bắt đầu sau 10 giây.')")
+          p.write_text(s)
+          p=Path("web/index.html")
+          s=p.read_text().replace("Thử thông báo sau 10 giây", "Thử 4 thông báo sau 10 giây")
+          p.write_text(s)
+          PY
+          test -s web/index.html
+          test -s web/style.css
+          test -s web/app.js
 
       - name: Install XcodeGen
         run: brew install xcodegen
