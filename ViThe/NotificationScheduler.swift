@@ -28,8 +28,8 @@ final class NotificationScheduler {
     func status(_ completion: @escaping ([String: Any]) -> Void) {
         center.getNotificationSettings { settings in
             self.center.getPendingNotificationRequests { requests in
-                let ours = requests.filter { $0.identifier.hasPrefix(self.prefix) || $0.identifier.hasPrefix(self.testPrefix) }
-                let next = ours.compactMap { request -> Date? in
+                let reminders = requests.filter { $0.identifier.hasPrefix(self.prefix) }
+                let next = reminders.compactMap { request -> Date? in
                     if let trigger = request.trigger as? UNCalendarNotificationTrigger { return trigger.nextTriggerDate() }
                     if let trigger = request.trigger as? UNTimeIntervalNotificationTrigger { return trigger.nextTriggerDate() }
                     return nil
@@ -40,7 +40,7 @@ final class NotificationScheduler {
                 completion([
                     "authorization": settings.authorizationStatus.rawValue,
                     "alerts": settings.alertSetting.rawValue,
-                    "scheduled": ours.filter { $0.identifier.hasPrefix(self.prefix) }.count,
+                    "scheduled": reminders.count,
                     "nextReminder": next.map { formatter.string(from: $0) } ?? "",
                     "syncing": false
                 ])
@@ -54,7 +54,6 @@ final class NotificationScheduler {
     }
 
     func sync(state: [String: Any], completion: @escaping (Result<Int, Error>) -> Void) {
-        center.removePendingNotificationRequests(withIdentifiers: [])
         center.getPendingNotificationRequests { existing in
             let ids = existing.map(\.identifier).filter { $0.hasPrefix(self.prefix) }
             self.center.removePendingNotificationRequests(withIdentifiers: ids)
@@ -150,7 +149,7 @@ final class NotificationScheduler {
                 content.title = sample.0
                 content.body = sample.1
                 content.sound = .default
-                content.threadIdentifier = "vithe-test"
+                content.threadIdentifier = "vithe-test-\(index)"
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10 + Double(index * 2), repeats: false)
                 let request = UNNotificationRequest(identifier: self.testPrefix + String(index), content: content, trigger: trigger)
                 group.enter()
