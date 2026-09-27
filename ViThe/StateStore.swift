@@ -7,9 +7,17 @@ final class StateStore {
 
     private init() {}
 
+    private var directory: URL {
+        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        return base.appendingPathComponent("ViThe", isDirectory: true)
+    }
+
     private var url: URL {
-        let base = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent(fileName)
+        directory.appendingPathComponent(fileName)
+    }
+
+    private func ensureDirectory() throws {
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     func loadObject() throws -> [String: Any] {
@@ -39,6 +47,7 @@ final class StateStore {
     }
 
     func saveObject(_ object: [String: Any]) throws {
+        try ensureDirectory()
         let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
         let tmp = url.appendingPathExtension("tmp")
         try data.write(to: tmp, options: .atomic)
