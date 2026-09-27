@@ -1,0 +1,52 @@
+name: Build unsigned ViThe IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ViThe/**"
+      - "web/**"
+      - "project.yml"
+      - ".github/workflows/build-unsigned-ipa.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build device app unsigned
+        run: |
+          set -o pipefail
+          xcodebuild             -project ViThe.xcodeproj             -scheme ViThe             -configuration Release             -sdk iphoneos             -derivedDataPath build/DerivedData             CODE_SIGNING_ALLOWED=NO             CODE_SIGNING_REQUIRED=NO             CODE_SIGN_IDENTITY=""             build | tee build/xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/ViThe.app"
+          test -d "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/ViThe.app
+          /usr/bin/zip -qry ViThe_unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViThe-unsigned-ipa
+          path: ViThe_unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViThe-build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
