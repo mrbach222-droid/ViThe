@@ -44,6 +44,7 @@ jobs:
 
       - name: Build device app unsigned
         run: |
+          mkdir -p build
           set -o pipefail
           xcodebuild             -project ViThe.xcodeproj             -scheme ViThe             -configuration Release             -sdk iphoneos             -derivedDataPath build/DerivedData             CODE_SIGNING_ALLOWED=NO             CODE_SIGNING_REQUIRED=NO             CODE_SIGN_IDENTITY=""             build | tee build/xcodebuild.log
 
