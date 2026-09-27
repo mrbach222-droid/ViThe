@@ -4,7 +4,7 @@
   if (window !== window.top || location.protocol !== 'https:' || location.hostname !== 'zalopay.vn' || !/^\/nap-dien-thoai\/?$/.test(location.pathname)) return;
   if (window.__viTheZaloFill) window.__viTheZaloFill.stop();
   const wanted = {phone: '0369007792', email: 'Mrbach2296@gmail.com'};
-  let timer, stopped = false, attempts = 0, openedMenu = false, stable = 0, settleUntil = 0;
+  let timer, stopped = false, attempts = 0, openedMenu = false, stable = 0, settleUntil = 0, submitted = false, confirmed = false;
   const started = Date.now();
   const report = code => { try { window.webkit.messageHandlers.vitheZaloStatus.postMessage(code); } catch (_) {} };
   const safePage = () => location.protocol === 'https:' && location.hostname === 'zalopay.vn' && /^\/nap-dien-thoai\/?$/.test(location.pathname);
@@ -61,8 +61,34 @@
       const selected = denomination.classList.contains('text-blue-500') && denomination.parentElement.classList.contains('border-blue-500');
       if (!selected) { denomination.click(); stable = 0; next(); return; }
       // Recheck across renders so a late automatic carrier update cannot give a false success.
-      if (++stable >= 4) { stop('complete'); return; }
-      next();
+      if (++stable < 4) { next(); return; }
+
+      // Continue only through ZaloPay's information-confirmation step.
+      // Do NOT interact with any payment method or final payment authorization.
+      if (!submitted) {
+        const topup = [...document.querySelectorAll('button')].find(b =>
+          visible(b) && b.textContent.trim() === 'Nạp ngay'
+        );
+        if (!topup) { next(); return; }
+        submitted = true;
+        topup.click();
+        settleUntil = Date.now() + 500;
+        next(); return;
+      }
+
+      if (!confirmed) {
+        const confirm = [...document.querySelectorAll('button')].find(b =>
+          visible(b) && b.textContent.trim() === 'Xác nhận'
+        );
+        if (!confirm) { next(); return; }
+        confirmed = true;
+        confirm.click();
+        report('confirmed');
+        // Stop here. Everything after information confirmation stays manual.
+        stop();
+        return;
+      }
+      stop();
     } catch (_) { stop('incomplete'); }
   }
   report('filling');
