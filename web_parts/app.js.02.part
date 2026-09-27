@@ -1,0 +1,168 @@
+statementDay} · Hạn +${graceDays(c)} ngày</p></div><span>Hạn ${dateText(addDays(s.date,graceDays(c)))}</span></button>`;}).join(''):'<p class="no-results">Thêm thẻ để xem lịch sao kê.</p>';    renderNotificationSettings();
+    renderLoans();
+  }
+  function renderLoans() {
+    const allLoans=Array.isArray(state.loans)?state.loans:[], loans=filteredLoans(), stats=loanStats(loans);
+    const totalEl=$('loan-total'), countEl=$('loan-count'), list=$('loan-list'), empty=$('loan-empty');
+    if(!totalEl||!countEl||!list||!empty)return;
+    const yearSelect=$('loan-year'), currentYear=yearSelect?.value||'all', years=[...new Set(allLoans.flatMap(l=>l.entries.map(e=>String(e.date).slice(0,4))))].sort((a,b)=>b.localeCompare(a));
+    if(yearSelect){yearSelect.innerHTML='<option value="all">Tất cả năm</option>'+years.map(y=>`<option value="${h(y)}">Năm ${h(y)}</option>`).join('');yearSelect.value=years.includes(currentYear)?currentYear:'all';}
+    totalEl.textContent=loaded?amount(stats.outstanding):'—';countEl.textContent=`${loans.length}${loans.length!==allLoans.length?`/${allLoans.length}`:''} người`;if($('loan-disclosure-count'))$('loan-disclosure-count').textContent=`${allLoans.length} người`;
+    empty.hidden=allLoans.length!==0;
+    list.innerHTML=loans.length?loans.map(loan=>{
+      const balance=loanBalance(loan), entries=[...(loan.entries||[])].reverse(), latest=entries[0];
+      const rows=entries.map(entry=>`<div class="loan-history-row"><div class="loan-history-date">${h(loanDateText(entry.date))}</div><div class="loan-history-info"><strong class="${entry.type==='repay'?'repay':entry.type==='lend'?'lend':'adjust'}">${entry.type==='lend'?'+':entry.type==='repay'?'−':''}${h(amount(entry.amount))}</strong><span>${h(loanTypeLabel(entry.type))}${entry.note?' · '+h(entry.note):''}</span></div><b>${h(amount(entry.balanceAfter))}</b><div class="loan-history-actions"><button type="button" data-loan-edit="${h(entry.id)}" data-loan-id="${h(loan.id)}" aria-label="Sửa giao dịch ngày ${h(loanDateText(entry.date))}">Sửa</button><button type="button" data-loan-delete="${h(entry.id)}" data-loan-id="${h(loan.id)}" aria-label="Xóa giao dịch ngày ${h(loanDateText(entry.date))}">×</button></div></div>`).join('');
+      return `<article class="loan-card ${balance===0?'settled':''}"><div class="loan-card-head"><div class="loan-person-mark">${h(loan.name.trim().split(/\s+/).slice(-1)[0].slice(0,2).toUpperCase())}</div><div class="loan-person"><h3>${h(loan.name)}</h3><span>${loan.entries.length?`Cập nhật gần nhất ${h(loanDateText(latest.date))}`:'Chưa có giao dịch'}</span></div><div class="loan-balance"><small>${balance===0?'ĐÃ TẤT TOÁN':'ĐANG CHO VAY'}</small><strong>${h(amount(balance))}</strong></div></div><div class="loan-actions"><button type="button" class="loan-action lend" data-loan-action="lend" data-loan-id="${h(loan.id)}">+ Cho vay thêm</button><button type="button" class="loan-action repay" data-loan-action="repay" data-loan-id="${h(loan.id)}">− Ghi nhận trả</button></div><details class="loan-history"><summary><span>Lịch sử giao dịch</span><b>${loan.entries.length} lần cập nhật</b></summary><div class="loan-history-list">${rows||'<p class="field-hint">Chưa có lịch sử.</p>'}</div></details></article>`;
+    }).join(''):allLoans.length?'<p class="no-results">Không tìm thấy người vay phù hợp.</p>':'';
+    list.innerHTML=list.innerHTML||'';
+  }
+  async function commit(next, message) {
+    if(busy) throw new Error('Đang lưu dữ liệu, bạn chờ một chút nhé.');
+    const auto=normalizeCompletedCycles(next);
+    const checked=Cards.validate(auto.data);busy=true;render();
+    try {await repo.save(checked);state=checked;loaded=true;$('status').hidden=true;if(message)toast(message);}
+    finally {busy=false;render();}
+    void refreshNotifications();
+  }
+  function renderColors() {
+    $('color-options').innerHTML=Cards.COLORS.map(c=>`<button type="button" class="swatch ${c===selectedColor?'selected':''}" data-color="${c}" aria-label="${colorNames[c]}" aria-pressed="${c===selectedColor?'true':'false'}"></button>`).join('');
+    [...$('color-options').children].forEach(el=>el.style.setProperty('--swatch',palette[el.dataset.color]));
+  }
+  function renderPayments(c) {
+    const section=$('payment-section');section.hidden=!c;if(!c)return;
+    const waiting=waitingNextCycle(c), paid=waiting?0:Cards.paid(c), remaining=waiting?0:Cards.remaining(c), target=c.cycleDebt||0, pct=waiting?0:(target>0?Math.min(100,Math.round(paid/target*100)):0);
+    $('cycle-debt').textContent=amount(target);$('paid-total').textContent=amount(paid);$('remaining-total').textContent=amount(remaining);
+    $('payment-progress-bar').style.width=pct+'%';
+    $('payment-status').textContent=target===0?'Chưa có dư nợ':waiting?'✓ ĐÃ ĐÁO VÀ THANH TOÁN ĐỦ':remaining===0?'✓ ĐÃ ĐÁO VÀ THANH TOÁN ĐỦ':`Đã trả ${pct}%`;
+    $('payment-status').classList.toggle('done',target>0&&(waiting||remaining===0));
+    const currentHistory=c.payments.length?'<div class="payment-history-title">Kỳ hiện tại</div>'+[...c.payments].reverse().map(p=>`<div class="payment-history-row"><div><strong>${h(amount(p.amount))}</strong><span>${h(paymentMoment(p))}${p.note?' · '+h(p.note):''}</span></div><button type="button" class="payment-delete" data-payment-id="${h(p.id)}" aria-label="Xóa lần thanh toán">×</button></div>`).join(''):'<p class="field-hint">Kỳ hiện tại chưa ghi nhận lần thanh toán nào.</p>';
+    const cycles=[...(c.completedCycles||[])].reverse();
+    const archived=cycles.length?'<div class="cycle-history-title">LỊCH SỬ CÁC KỲ ĐÃ ĐÁO <span>'+cycles.length+' kỳ</span></div>'+cycles.map((cy,i)=>{const ps=Array.isArray(cy.payments)?cy.payments:[];const st=String(cy.statementDate||'').split('-').reverse().join('/');const done=cy.completedAt?new Date(cy.completedAt).toLocaleDateString('vi-VN'):'';return `<details class="cycle-history" ${i===0?'open':''}><summary><div><strong>✓ Kỳ SK ${h(st)}</strong><span>${done?'Hoàn thành '+h(done):'Đã đáo và thanh toán đủ'}</span></div><b>${h(amount(cy.paid||0))}</b></summary><div class="cycle-history-meta"><span>Dư nợ kỳ <strong>${h(amount(cy.debt||0))}</strong></span><span>Tổng đã đáo <strong>${h(amount(cy.paid||0))}</strong></span></div>${ps.length?`<div class="cycle-history-payments">${[...ps].reverse().map(p=>`<div><span>${h(paymentMoment(p))}${p.note?' · '+h(p.note):''}</span><strong>${h(amount(p.amount||0))}</strong></div>`).join('')}</div>`:'<p class="field-hint">Không có chi tiết lần thanh toán.</p>'}</details>`;}).join(''):'<p class="field-hint archived-empty">Chưa có kỳ thanh toán nào đã hoàn thành.</p>';
+    $('payment-history').innerHTML=currentHistory+archived;
+  }
+  function openEditor(id=null) {
+    if(!loaded||busy)return;
+    const c=state.cards.find(c=>c.id===id);editingID=c?.id||null;selectedColor=c?.color||'navy';
+    $('editor-title').textContent=c?'Sửa thông tin thẻ':'Thêm thẻ mới';$('delete-card').hidden=!c;
+    $('form-error').hidden=true;$('card-form').reset();
+    for(const key of ['bank','last4','limit','available','statementDay','debt']) $(key).value=c?(typeof c[key]==='number'&&key!=='statementDay'?Cards.format(c[key]):c[key]):'';
+    const preset=duePreset(c?.bank||'');$('graceDays').value=c?.graceDays||preset?.days||'';$('grace-hint').textContent=preset?.note||'App chưa nhận diện loại thẻ này. Nhập số ngày từ sao kê đến hạn theo sao kê ngân hàng.';
+    const cs=c?cycleStatement(c):new Date();$('cycleMonth').value=`${cs.getFullYear()}-${String(cs.getMonth()+1).padStart(2,'0')}`;
+    renderColors();renderPayments(c);$('payment-date').value=localDateTime().date;$('payment-amount').value='';$('payment-note').value='';previousFocus=document.activeElement;$('editor').showModal();$('editor').scrollTop=0;
+  }
+  function closeEditor() {if(busy)return;$('editor').close();previousFocus?.focus();}
+  function refreshLoanEditorFields() {
+    const adjust=$('loan-type').value==='adjust';
+    $('loan-amount-field').hidden=adjust;$('loan-balance-after-field').hidden=!adjust;
+  }
+  function shiftLoanEntries(entries,startIndex,diff) {
+    const next=entries.map(e=>({...e}));
+    for(let i=startIndex;i<next.length;i++){
+      if(next[i].type==='adjust')break;
+      next[i].balanceAfter=Math.max(0,next[i].balanceAfter+diff);
+    }
+    return next;
+  }
+  function openLoanEditor(id=null,type='lend',entryID=null) {
+    if(!loaded||busy)return;
+    const loan=state.loans.find(x=>x.id===id), entry=loan?.entries.find(x=>x.id===entryID);editingLoanID=loan?.id||null;editingLoanEntryID=entry?.id||null;
+    $('loan-editor-title').textContent=entry?'Sửa giao dịch':loan?'Ghi nhận giao dịch':'Thêm người vay';
+    $('loan-form-error').hidden=true;$('loan-form').reset();
+    $('loan-name').value=loan?.name||'';$('loan-name').disabled=!!loan;$('loan-type-adjust').hidden=!entry;$('loan-type').disabled=entry?.type==='adjust';$('loan-type').value=entry?.type||type;
+    $('loan-amount').value=entry&&entry.type!=='adjust'?Cards.format(entry.amount):'';$('loan-balance-after').value=entry?.type==='adjust'?Cards.format(entry.balanceAfter):'';$('loan-date').value=entry?.date||localDateTime().date;$('loan-note').value=entry?.note||'';refreshLoanEditorFields();
+    $('loan-editor').showModal();$('loan-editor').scrollTop=0;
+  }
+  function closeLoanEditor() {if(busy)return;if($('loan-editor').open)$('loan-editor').close();editingLoanID=null;editingLoanEntryID=null;$('loan-name').disabled=false;$('loan-type').disabled=false;$('loan-type-adjust').hidden=true;}
+  async function deleteLoanEntry(loanID,entryID) {
+    if(busy)return;
+    const loan=state.loans.find(x=>x.id===loanID), index=loan?.entries.findIndex(x=>x.id===entryID);
+    if(!loan||index==null||index<0)return;
+    const entry=loan.entries[index];
+    if(!await confirmation('Xóa giao dịch này?',`${loan.name} · ${loanDateText(entry.date)}\n${loanTypeLabel(entry.type)} ${Cards.currency(entry.amount||0)}\nLịch sử phía sau sẽ được cập nhật lại.`, 'Xóa giao dịch'))return;
+    let entries=loan.entries.filter(x=>x.id!==entryID);
+    if(entry.type!=='adjust')entries=shiftLoanEntries(entries,index,-loanDelta(entry));
+    try{await commit({...state,loans:state.loans.map(x=>x.id===loanID?{...x,entries}:x),loanBookInitialized:true},'Đã xóa giao dịch');}catch(e){fail(e.message);}
+  }
+  function confirmation(title,message,ok='Xác nhận') {
+    return new Promise(resolve=>{confirmResolver=resolve;$('confirm-title').textContent=title;$('confirm-message').textContent=message;$('confirm-ok').textContent=ok;$('confirm-dialog').showModal();$('confirm-cancel').focus();});
+  }
+  function finishConfirm(value) {$('confirm-dialog').close();const resolve=confirmResolver;confirmResolver=null;resolve?.(value);}
+  for(let i=1;i<=31;i++) $('statementDay').add(new Option('Ngày '+String(i).padStart(2,'0')+' hàng tháng',String(i)));
+  $('statementDay').insertBefore(new Option('Chọn ngày sao kê',''),$('statementDay').firstChild);
+  document.querySelectorAll('.bottom-nav button[data-page]').forEach(b=>b.addEventListener('click',()=>selectPage(b.dataset.page)));
+  $('dao-launch').addEventListener('click',openDaoMenu);
+  $('close-dao').addEventListener('click',closeDaoMenu);
+  $('dao-dialog').addEventListener('cancel',e=>{e.preventDefault();closeDaoMenu();});
+  $('dao-dialog').addEventListener('click',e=>{if(e.target===$('dao-dialog'))closeDaoMenu();});
+  $('dao-dialog').addEventListener('click',e=>{const b=e.target.closest('[data-dao-service]');if(b){if(daoOpening||shopOpening)return;const service=b.dataset.daoService;service==='zalopay'?openDaoService(service):openShopping(service);}});
+  ['add-top','add-first'].forEach(id=>$(id).addEventListener('click',()=>openEditor()));
+  $('add-loan').addEventListener('click',()=>openLoanEditor());
+  $('export-loans').addEventListener('click',()=>void exportLoansCSV());
+  $('loan-search').addEventListener('input',render);
+  $('loan-status').addEventListener('change',render);
+  $('loan-year').addEventListener('change',render);
+  $('close-loan-editor').addEventListener('click',closeLoanEditor);
+  $('loan-editor').addEventListener('cancel',e=>{e.preventDefault();closeLoanEditor();});
+  $('loan-list').addEventListener('click',e=>{const edit=e.target.closest('[data-loan-edit]');if(edit){openLoanEditor(edit.dataset.loanId,'lend',edit.dataset.loanEdit);return;}const del=e.target.closest('[data-loan-delete]');if(del){void deleteLoanEntry(del.dataset.loanId,del.dataset.loanDelete);return;}const action=e.target.closest('[data-loan-action]');if(action)openLoanEditor(action.dataset.loanId,action.dataset.loanAction);});
+  $('loan-type').addEventListener('change',refreshLoanEditorFields);
+  $('loan-amount').addEventListener('blur',()=>{try{$('loan-amount').value=Cards.format(Cards.parseMoney($('loan-amount').value,'Số tiền giao dịch',false));}catch{}});
+  $('loan-balance-after').addEventListener('blur',()=>{try{$('loan-balance-after').value=Cards.format(Cards.parseMoney($('loan-balance-after').value,'Số dư sau khi cập nhật',false));}catch{}});
+  $('loan-form').addEventListener('submit',async e=>{
+    e.preventDefault();if(busy)return;$('loan-form-error').hidden=true;
+    try {
+      const name=$('loan-name').value.trim(), type=$('loan-type').value, date=$('loan-date').value;
+      if(!name)throw new Error('Nhập tên người vay.');
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new Error('Chọn ngày giao dịch hợp lệ.');
+      const existing=state.loans.find(x=>x.id===editingLoanID), current=existing?loanBalance(existing):0, note=$('loan-note').value.trim();
+      let loan;
+      if(editingLoanEntryID){
+        const index=existing?.entries.findIndex(x=>x.id===editingLoanEntryID), old=existing?.entries[index];
+        if(!existing||index==null||index<0||!old)throw new Error('Không tìm thấy giao dịch cần sửa.');
+        let updated, diff;
+        if(type==='adjust'){
+          const balanceAfter=Cards.parseMoney($('loan-balance-after').value,'Số dư sau khi cập nhật',false);
+          updated={...old,date,type,amount:0,balanceAfter,note};diff=balanceAfter-old.balanceAfter;
+        }else{
+          const amountValue=Cards.parseMoney($('loan-amount').value,'Số tiền giao dịch',false);if(amountValue<=0)throw new Error('Số tiền giao dịch phải lớn hơn 0.');
+          const newDelta=type==='lend'?amountValue:-amountValue;diff=newDelta-loanDelta(old);const balanceAfter=old.balanceAfter+diff;
+          if(balanceAfter<0)throw new Error('Giao dịch này làm số dư âm. Hãy giảm số tiền trả.');
+          updated={...old,date,type,amount:amountValue,balanceAfter,note};
+        }
+        const entries=shiftLoanEntries(existing.entries.map((x,i)=>i===index?updated:x),index+1,diff);
+        loan={...existing,entries};
+      }else{
+        const amountValue=Cards.parseMoney($('loan-amount').value,'Số tiền giao dịch',false);if(amountValue<=0)throw new Error('Số tiền giao dịch phải lớn hơn 0.');
+        if(type==='repay'&&amountValue>current)throw new Error(`Số tiền trả không được lớn hơn số còn lại ${Cards.currency(current)}.`);
+        const nextBalance=current+(type==='lend'?amountValue:-amountValue), entry={id:Cards.uid(),date,type,amount:amountValue,balanceAfter:nextBalance,note};
+        loan=existing?{...existing,entries:[...existing.entries,entry]}:{id:Cards.uid(),name,createdAt:new Date().toISOString(),entries:[entry]};
+      }
+      const loans=existing?state.loans.map(x=>x.id===existing.id?loan:x):[...state.loans,loan];
+      await commit({...state,loans,loanBookInitialized:true},editingLoanEntryID?'Đã sửa giao dịch':type==='lend'?'Đã ghi nhận cho vay thêm':'Đã ghi nhận khoản trả');
+      closeLoanEditor();
+    }catch(err){$('loan-form-error').textContent=err.message;$('loan-form-error').hidden=false;$('loan-editor').scrollTop=0;}
+  });
+  ['cards-list','other-cards-list','statement-list'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)openEditor(b.dataset.id);}));
+  $('search').addEventListener('input',render);$('sort').addEventListener('change',render);
+  $('bank').addEventListener('input',()=>{const p=duePreset($('bank').value);if(p&&!editingID)$('graceDays').value=p.days;$('grace-hint').textContent=p?.note||'App chưa nhận diện loại thẻ này. Nhập số ngày từ sao kê đến hạn theo sao kê ngân hàng.';});
+  function openPendingDialog() {
+    if(!loaded||busy)return;
+    const pending=state.cards.filter(c=>paymentAttention(c).active).sort((a,b)=>paymentAttention(a).dueIn-paymentAttention(b).dueIn||a.bank.localeCompare(b.bank,'vi'));
+    $('pending-dialog-title').textContent=pending.length?`${pending.length} thẻ chưa đáo`:'Đã hoàn thành';
+    $('pending-dialog-list').innerHTML=pending.length?pending.map(c=>{
+      return `<button type="button" class="pending-card-row" data-id="${h(c.id)}"><span class="pending-card-icon">${bankLogo(c.bank)}</span><span class="pending-card-info"><strong>${h(c.bank)}</strong><span>•••• ${h(c.last4)}</span></span><span class="pending-card-amount"><small>CÒN PHẢI ĐÁO</small><strong>${h(amount(Cards.remaining(c)))}</strong></span><span class="pending-chevron">›</span></button>`;
+    }).join(''):'<div class="pending-empty">✓ Hiện không có thẻ nào cần đáo.</div>';
+    $('pending-dialog').showModal();
+  }
+  function renderQuickPayment(c) {
+    if(!c)return;
+    const remaining=Cards.remaining(c), paid=Cards.paid(c), target=c.cycleDebt||0;
+    $('quick-pay-logo').innerHTML=bankLogo(c.bank);
+    $('quick-pay-bank').textContent=c.bank;
+    $('quick-pay-tail').textContent=`•••• ${c.last4}`;
+    $('quick-pay-remaining').textContent=amount(remaining);
+    $('quick-pay-paid').textContent=amount(paid);
+    $('quick-pay-target').textContent=amount(target);
+    $('quick-pay-amount').value='';
+    const history=[...(c.payments||[])].reverse();
+    const cycles=[...(c.completedCycles||[])].reverse();
+    const current=history.length?history.map(p=>`<div class="quick-history-row"><div><strong>${h(amount(p.amount))}</strong><span>${h(paymentMoment(p))}${p.note?' · '+h(p.note):''}</span></div><span class="quick-history-tag">Kỳ này</span></div>`).join(''):
