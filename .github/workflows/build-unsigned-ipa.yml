@@ -71,3 +71,5 @@ jobs:
           name: ViThe-build-log
           path: build/xcodebuild.log
           if-no-files-found: ignore
+
+# build trigger: latest ViThe fixes
