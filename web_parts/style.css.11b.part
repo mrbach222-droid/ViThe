@@ -60,3 +60,75 @@
 .page,.app-page,main{
   padding-bottom:calc(118px + env(safe-area-inset-bottom));
 }
+
+
+/* v1.22: stable iPhone chrome — fixed header/nav geometry */
+:root{--app-header-h:96px;--app-nav-h:104px}
+body{padding-top:env(safe-area-inset-top)}
+.shell{padding-top:0}
+.topbar{
+  height:var(--app-header-h)!important;
+  min-height:var(--app-header-h)!important;
+  padding:14px 0 12px!important;
+  margin:0!important;
+  align-items:center!important;
+}
+.topbar>div:nth-child(2){min-width:0;align-self:center}
+.topbar .eyebrow{display:block!important;white-space:nowrap;line-height:1.35!important;margin:0 0 2px!important}
+.topbar h1{margin:0!important;line-height:1.05!important}
+.bottom-nav{
+  left:50%!important;
+  right:auto!important;
+  bottom:0!important;
+  width:100%!important;
+  max-width:760px!important;
+  height:calc(var(--app-nav-h) + env(safe-area-inset-bottom))!important;
+  padding:10px 12px env(safe-area-inset-bottom)!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  align-items:start!important;
+  transform:translateX(-50%)!important;
+}
+.bottom-nav button{
+  box-sizing:border-box!important;
+  width:100%!important;
+  height:72px!important;
+  min-height:72px!important;
+  padding:8px 1px 4px!important;
+  margin:0!important;
+  top:auto!important;
+  transform:none!important;
+  justify-content:flex-start!important;
+  gap:6px!important;
+  line-height:1.15!important;
+}
+.bottom-nav button svg{width:22px!important;height:22px!important;flex:0 0 22px!important}
+.bottom-nav button span{display:block!important;min-height:22px!important;text-align:center!important;white-space:nowrap!important}
+.bottom-nav .dao-nav-button{
+  position:relative!important;
+  top:-31px!important;
+  width:82px!important;
+  height:82px!important;
+  min-width:82px!important;
+  min-height:82px!important;
+  padding:0!important;
+  margin:0!important;
+  align-self:start!important;
+  justify-self:center!important;
+  display:grid!important;
+  place-items:center!important;
+  line-height:1!important;
+  transform:none!important;
+}
+.bottom-nav .dao-nav-button span{
+  min-height:0!important;
+  display:block!important;
+  line-height:1!important;
+  transform:translateY(1px)!important;
+}
+.bottom-nav .dao-nav-button:active{transform:none!important}
+.page{padding-bottom:calc(var(--app-nav-h) + 26px + env(safe-area-inset-bottom))!important}
+@media(max-width:430px){
+  .bottom-nav{padding-left:8px!important;padding-right:8px!important}
+  .bottom-nav button{font-size:9px!important}
+  .bottom-nav .dao-nav-button{width:78px!important;height:78px!important;min-width:78px!important;min-height:78px!important;top:-29px!important}
+}
