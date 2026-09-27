@@ -1,0 +1,221 @@
+ liệu cũ: mặc định kỳ hiện tại là tháng đang dùng app.
+    return monthStatement(c.statementDay,now.getFullYear(),now.getMonth());
+  }
+  function isoDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+  function nextCycleStatement(c){
+    const cur=cycleStatement(c);
+    return monthStatement(c.statementDay,cur.getFullYear(),cur.getMonth()+1);
+  }
+  const DUE_PRESETS = [
+    {keys:['vib family','family link'],days:25,note:'VIB Family Link: +25 ngày'},
+    {keys:['vib cash','cash back'],days:25,note:'VIB Cash Back: +25 ngày'},
+    {keys:['cake'],days:25,note:'CAKE Signature: +25 ngày'},
+    {keys:['techcombank','tcb signature'],days:25,note:'Techcombank Signature: +25 ngày'},
+    {keys:['ncb'],days:25,note:'NCB Platinum: +25 ngày'},
+    {keys:['acb'],days:25,note:'ACB Signature: +25 ngày'},
+    {keys:['uob','lazada'],days:17,note:'UOB Lazada: tối đa +17 ngày; đối chiếu sao kê'},
+    {keys:['tpbank','evo'],days:15,note:'TPBank EVO: +15 ngày'},
+    {keys:['vpbank','diamond'],days:15,note:'VPBank Diamond: +15 ngày'},
+    {keys:['bvbank','ban viet','bản việt','digimi'],days:25,note:'BVBank/Digimi: preset +25 ngày; đối chiếu sao kê'},
+    {keys:['shinhan','supreme'],days:25,note:'Shinhan Supreme: preset +25 ngày; cần đối chiếu sao kê'}
+  ];
+  function duePreset(bank='') {
+    const n=bank.toLocaleLowerCase('vi-VN');
+    return DUE_PRESETS.find(p=>p.keys.some(k=>n.includes(k)))||null;
+  }
+  function graceDays(c) {return Number.isInteger(c.graceDays)&&c.graceDays>0?c.graceDays:(duePreset(c.bank)?.days||15);}
+  function addDays(date,days){const d=new Date(date.getFullYear(),date.getMonth(),date.getDate());d.setDate(d.getDate()+days);return d;}
+  function dueInfo(c) {
+    const st=cycleStatement(c), grace=graceDays(c), due=addDays(st,grace), dueIn=Cards.daysUntil(due);
+    return {statement:st,grace,due,dueIn};
+  }
+  function waitingNextCycle(c, now=new Date()) {
+    return c.lastCycleCompleted===true && Cards.daysUntil(cycleStatement(c),now)>0;
+  }
+  function paymentAttention(c) {
+    const remaining=Cards.remaining(c), waiting=waitingNextCycle(c), statementIn=Cards.daysUntil(cycleStatement(c));
+    const active=!waiting&&statementIn<=0&&(c.cycleDebt||0)>0&&remaining>0;
+    if(!active)return {active:false,dueIn:null,level:0,label:''};
+    const d=dueInfo(c), dueIn=d.dueIn;
+    const level=dueIn<=0?5:dueIn<=2?4:dueIn<=4?3:dueIn<=7?2:dueIn<=10?1:0;
+    const label=dueIn<0?`QUÁ HẠN ${Math.abs(dueIn)} NGÀY · ${dateText(d.due)}`:dueIn===0?`HẠN HÔM NAY · ${dateText(d.due)}`:`Còn ${dueIn} ngày · hạn ${dateText(d.due)}`;
+    return {active:true,dueIn,level,label,...d};
+  }
+  function dateText(date) {return `${String(date.getDate()).padStart(2,'0')}/${String(date.getMonth()+1).padStart(2,'0')}`;}
+  function closeCompletedCycle(c) {
+    if(!c || c.lastCycleCompleted===true || (c.cycleDebt||0)<=0 || (c.payments||[]).length===0 || Cards.remaining(c)>0) return c;
+    const oldStatement=cycleStatement(c), nextSt=nextCycleStatement(c), totalPaid=Cards.paid(c);
+    const archive={statementDate:isoDate(oldStatement),debt:c.cycleDebt||0,paid:totalPaid,completedAt:new Date().toISOString(),payments:c.payments};
+    return {...c,cycleStatementDate:isoDate(nextSt),cycleDebt:Math.max(0,c.debt),payments:[],lastCycleCompleted:true,completedCycles:[...(c.completedCycles||[]),archive],updatedAt:new Date().toISOString()};
+  }
+  function normalizeCompletedCycles(data) {
+    let changed=false;
+    const cards=(data.cards||[]).map(c=>{const n=closeCompletedCycle(c);if(n!==c)changed=true;return n;});
+    return {data:{...data,cards},changed};
+  }
+  function selectPage(page) {
+    currentPage=page;
+    for(const p of ['home','calendar','loans','data']) $(p+'-page').hidden=p!==page;
+    document.querySelectorAll('.bottom-nav button[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);if(b.dataset.page===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    window.scrollTo(0,0);
+    render();
+  }
+  const daoTargets={
+    zalopay:{app:'https://zalopay.vn/nap-dien-thoai',web:'https://zalopay.vn/nap-dien-thoai'},
+    shopee:{app:'shopee://',web:'https://shopee.vn/'},
+    lazada:{app:'lazada://',web:'https://www.lazada.vn/'},
+    tiki:{app:'tiki://',web:'https://tiki.vn/'}
+  };
+  function openDaoMenu(){if(!$('dao-dialog').open)$('dao-dialog').showModal();}
+  function closeDaoMenu(){if($('dao-dialog').open)$('dao-dialog').close();}
+  let daoOpening=false;
+  async function openDaoService(service,statusID='dao-status'){
+    const target=daoTargets[service];if(!target)return;
+    if(daoOpening)return;
+    const status=$(statusID);
+    status.hidden=false;status.textContent='Đang mở dịch vụ…';
+    daoOpening=true;
+    const buttons=[...document.querySelectorAll('[data-dao-service]')];
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      if(hasNative){
+        const result=await nativeCall('openDaoService',{service});
+        if(result?.opened!==true)throw new Error('Chưa mở được dịch vụ.');
+        status.textContent=result.destination==='autofill'?'Đã mở ZaloPay với tính năng tự điền.':result.destination==='app'?'Đã chuyển sang ứng dụng.':'Đã mở liên kết bên ngoài.';
+      }else{
+        const opened=window.open(target.web,'_blank');
+        if(!opened)throw new Error('Trình duyệt đã chặn cửa sổ mới. Hãy cho phép mở liên kết rồi thử lại.');
+        opened.opener=null;
+        status.textContent='Đã mở liên kết trong tab mới.';
+      }
+    }catch(error){
+      status.textContent=hasNative?'Không mở được dịch vụ. Cần thay cả file ViThe ở thư mục gốc bằng bản 1.1.4 rồi ký lại. Chi tiết: '+error.message:error.message;
+    }finally{
+      daoOpening=false;buttons.forEach(b=>b.disabled=false);
+    }
+  }
+  const shopNames={shopee:'Shopee',lazada:'Lazada',tiki:'Tiki'};
+  let shopService=null, shopDrafts={}, shopRevision=0, shopSavedRevision=0, shopSaveTimer, shopSaving=null, shopOpening=false;
+  const blankShopRow=()=>({url:'',price:'',quantity:'1'});
+  function shopStatus(text){$('shopping-status').textContent=text;}
+  function openShopping(service){
+    if(!loaded||busy){toast('Chờ dữ liệu tải xong rồi thử lại.');return;}
+    if(!shopService)shopDrafts=Cards.normalizeShoppingDrafts(state.shoppingDrafts);
+    shopService=service;
+    if(!shopDrafts[service].length)shopDrafts[service]=[blankShopRow(),blankShopRow()];
+    $('shopping-dialog').dataset.service=service;
+    $('shopping-title').textContent=shopNames[service];
+    $('shopping-open-app').innerHTML=`Mở app ${shopNames[service]} <span>↗</span>`;
+    shopStatus('');renderShoppingRows();closeDaoMenu();
+    if(!$('shopping-dialog').open)$('shopping-dialog').showModal();
+    $('shopping-save-status').textContent=shopRevision>shopSavedRevision?'Chưa lưu thay đổi':'Danh sách lưu riêng cho từng sàn';
+  }
+  function renderShoppingRows(){
+    const rows=shopDrafts[shopService];
+    $('shopping-rows').innerHTML=rows.map((r,i)=>`<div class="shopping-item" data-shop-row="${i}"><div class="shopping-item-top"><strong>Link ${i+1}</strong><button type="button" class="shopping-remove" data-shop-remove="${i}" aria-label="Xóa link ${i+1}">Xóa</button></div><div class="shopping-link"><input data-shop-field="url" type="text" inputmode="url" maxlength="4096" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Link sản phẩm ${i+1}" placeholder="Dán link sản phẩm" value="${h(r.url)}"><button type="button" class="shopping-visit" data-shop-visit="${i}" aria-label="Truy cập link ${i+1}">Truy cập ↗</button></div><div class="shopping-fields"><label>Giá một sản phẩm (đ)<input data-shop-field="price" inputmode="numeric" maxlength="24" placeholder="Ví dụ: 6.059.000" value="${h(r.price)}"></label><label>Số lượng<input data-shop-field="quantity" inputmode="numeric" maxlength="3" value="${h(r.quantity)}"></label></div><p class="shopping-line-total" data-shop-subtotal="${i}"></p></div>`).join('');
+    $('shopping-add').disabled=rows.length>=30;updateShoppingTotal();
+  }
+  function updateShoppingTotal(){
+    const result=Cards.shoppingTotals(shopDrafts[shopService]);
+    $('shopping-total').textContent=Cards.currency(result.total);
+    result.lines.forEach((n,i)=>{const el=document.querySelector(`[data-shop-subtotal="${i}"]`);if(el)el.textContent=n===null?'':`Thành tiền: ${Cards.currency(n)}`;});
+    $('shopping-total-note').textContent=result.incomplete?`Còn ${result.incomplete} dòng thiếu giá hoặc số lượng hợp lệ; tổng chưa đủ.`:result.total===0?'Nhập giá để tính tổng.':result.total>=22000000&&result.total<=24000000?'✓ Tổng dự kiến trong khoảng 22–24 triệu':result.total<22000000?`Còn ${Cards.currency(22000000-result.total)} để đạt 22 triệu`:`Vượt mốc 24 triệu: ${Cards.currency(result.total-24000000)}`;
+  }
+  function queueShopSave(){
+    shopRevision++;clearTimeout(shopSaveTimer);$('shopping-save-status').textContent='Chưa lưu thay đổi';
+    shopSaveTimer=setTimeout(()=>{void saveShopping().catch(()=>{});},650);
+  }
+  async function saveShopping(){
+    clearTimeout(shopSaveTimer);
+    if(shopSaving){await shopSaving;if(shopRevision>shopSavedRevision)return saveShopping();return;}
+    if(shopRevision===shopSavedRevision)return;
+    if(busy){shopSaveTimer=setTimeout(()=>void saveShopping().catch(()=>{}),400);throw new Error('Đang lưu dữ liệu. Bạn thử lại sau một chút.');}
+    const revision=shopRevision,drafts=Cards.normalizeShoppingDrafts(shopDrafts);
+    $('shopping-save-status').textContent='Đang lưu…';
+    shopSaving=commit({...state,shoppingDrafts:drafts}).then(()=>{
+      shopSavedRevision=revision;$('shopping-save-status').textContent=shopRevision===revision?'Đã lưu trên máy':'Chưa lưu thay đổi';
+    }).catch(e=>{$('shopping-save-status').textContent='Chưa lưu được · bấm Lưu danh sách';throw e;}).finally(()=>{shopSaving=null;});
+    await shopSaving;
+  }
+  async function closeShopping(back){
+    try{await saveShopping();$('shopping-dialog').close();if(back)openDaoMenu();}catch(e){shopStatus(e.message);}
+  }
+  async function openShoppingLink(index){
+    if(shopOpening)return;
+    const service=shopService;
+    let url;try{url=Cards.shoppingURL(shopDrafts[service][index].url,service);}catch(e){shopStatus(e.message);return;}
+    shopOpening=true;shopStatus('Đang mở sản phẩm…');
+    try{
+      if(hasNative){await saveShopping();const result=await nativeCall('openShoppingLink',{service,url});if(!result?.opened)throw new Error('Chưa mở được link.');}
+      else {const win=window.open(url,'_blank');if(!win)throw new Error('Trình duyệt chặn cửa sổ mới. Hãy cho phép rồi thử lại.');win.opener=null;await saveShopping();}
+      shopStatus('Đã mở link. Chọn phân loại và thêm vào giỏ trên sàn.');
+    }catch(e){shopStatus('Chưa hoàn tất: '+e.message);}finally{shopOpening=false;}
+  }
+  $('shopping-rows').addEventListener('input',e=>{
+    const field=e.target.dataset.shopField;if(!field)return;
+    const i=Number(e.target.closest('[data-shop-row]').dataset.shopRow);
+    shopDrafts[shopService][i][field]=e.target.value;updateShoppingTotal();queueShopSave();
+  });
+  $('shopping-rows').addEventListener('focusout',e=>{
+    if(e.target.dataset.shopField!=='price'||!e.target.value.trim())return;
+    try{const value=Cards.format(Cards.parseMoney(e.target.value,'Giá',false));e.target.value=value;
+      shopDrafts[shopService][Number(e.target.closest('[data-shop-row]').dataset.shopRow)].price=value;
+    }catch{}
+  });
+  $('shopping-rows').addEventListener('click',e=>{
+    const visit=e.target.closest('[data-shop-visit]');if(visit){void openShoppingLink(Number(visit.dataset.shopVisit));return;}
+    const remove=e.target.closest('[data-shop-remove]');if(remove){shopDrafts[shopService].splice(Number(remove.dataset.shopRemove),1);if(!shopDrafts[shopService].length)shopDrafts[shopService].push(blankShopRow());renderShoppingRows();queueShopSave();}
+  });
+  $('shopping-add').addEventListener('click',()=>{if(shopDrafts[shopService].length>=30)return;shopDrafts[shopService].push(blankShopRow());renderShoppingRows();queueShopSave();$('shopping-rows').lastElementChild.querySelector('input').focus();});
+  $('shopping-save').addEventListener('click',()=>void saveShopping().catch(e=>shopStatus(e.message)));
+  $('shopping-open-app').addEventListener('click',async()=>{
+    if(shopOpening)return;shopOpening=true;
+    try{if(hasNative)await saveShopping();await openDaoService(shopService,'shopping-status');}catch(e){shopStatus(e.message);}finally{shopOpening=false;}
+  });
+  $('shopping-back').addEventListener('click',()=>void closeShopping(true));
+  $('shopping-close').addEventListener('click',()=>void closeShopping(false));
+  $('shopping-dialog').addEventListener('cancel',e=>{e.preventDefault();void closeShopping(false);});
+
+  function render() {
+    const t=Cards.totals(state.cards), hidden=state.settings.hideAmounts;
+    $('total-debt').innerHTML=loaded?(hidden?'••••••':h(Cards.format(t.debt))+' <small>₫</small>'):'—';
+    $('total-limit').textContent=loaded?amount(t.limit):'—';$('total-available').textContent=loaded?amount(t.available):'—';
+    $('total-count').textContent=`${state.cards.length} thẻ`;$('list-count').textContent=state.cards.length;
+    const activeRollover=state.cards.filter(c=>paymentAttention(c).active);
+    const pendingCount=activeRollover.length, remainingRollover=activeRollover.reduce((sum,c)=>sum+Cards.remaining(c),0);
+    const completedCount=state.cards.filter(c=>waitingNextCycle(c)).length;
+    const progressTotal=pendingCount+completedCount, progressPct=progressTotal?Math.round(completedCount/progressTotal*100):0;
+    $('rollover-pending-count').textContent=`${pendingCount} thẻ chưa đáo`;
+    $('rollover-done-count').textContent=`${completedCount}/${progressTotal} hoàn thành`;
+    $('rollover-remaining').textContent=loaded?amount(remainingRollover):'—';
+    $('rollover-progress-bar').style.width=progressPct+'%';
+    $('toggle-amounts').innerHTML=hidden?eyeOff:eye;$('toggle-amounts').setAttribute('aria-label',hidden?'Hiện số tiền':'Ẩn số tiền');$('toggle-amounts').title=hidden?'Hiện số tiền':'Ẩn số tiền';
+    for(const id of ['add-top','add-first','add-loan','export-loans','toggle-amounts','export']) if($(id))$(id).disabled=!loaded || busy;
+    $('empty-state').hidden=!loaded || state.cards.length!==0;$('search-row').hidden=state.cards.length===0;
+    const query=$('search').value.trim().toLocaleLowerCase('vi-VN');
+    const cards=state.cards.filter(c=>c.bank.toLocaleLowerCase('vi-VN').includes(query)||c.last4.includes(query));
+    cards.sort((a,b)=>{
+      const aa=paymentAttention(a),bb=paymentAttention(b);
+      if(aa.active!==bb.active)return aa.active?-1:1;
+      if(aa.active&&bb.active&&aa.dueIn!==bb.dueIn)return aa.dueIn-bb.dueIn;
+      if($('sort').value==='debt')return b.debt-a.debt;
+      if($('sort').value==='bank')return a.bank.localeCompare(b.bank,'vi');
+      return schedule(a).days-schedule(b).days||a.bank.localeCompare(b.bank,'vi');
+    });
+    $('no-results').hidden=!state.cards.length || !!cards.length;
+    $('cards-list').innerHTML=cards.map(c=>{
+      const s=schedule(c), att=paymentAttention(c), di=dueInfo(c);
+      return `<button class="card-item ${att.active?'needs-payment urgency-'+att.level:''}" data-id="${h(c.id)}" aria-label="Sửa ${h(c.bank)}, đuôi ${h(c.last4)}">${att.active?`<div class="attention-banner"><span>● CẦN THANH TOÁN</span><strong>${h(att.label)}</strong></div>`:''}<div class="card-top"><div class="bank-icon">${bankLogo(c.bank)}</div><div class="bank-info"><h3>${h(c.bank)}</h3><p class="card-tail">•••• ${h(c.last4)}</p></div><span class="edit-chevron" aria-hidden="true">›</span></div><div class="card-metrics"><div><span>Dư nợ</span><strong>${h(amount(c.debt))}</strong></div><div><span>Hạn mức còn lại</span><strong class="available-amount">${h(amount(c.available))}</strong></div></div><div class="meter" aria-hidden="true"><div class="meter-bar"></div></div><div class="card-footer"><span>Ban đầu ${h(amount(c.limit))}</span><span class="statement-badge ${att.active&&att.dueIn<=3?'today':att.active&&att.dueIn<=7?'soon':''}">SK ${dateText(di.statement)} · Hạn ${dateText(di.due)}</span></div>${c.cycleDebt>0?`<div class="pay-summary ${waitingNextCycle(c)||Cards.remaining(c)===0?'done':''}"><span>Đã trả ${h(amount(waitingNextCycle(c)?0:Cards.paid(c)))} / ${h(amount(c.cycleDebt))}</span><strong>${waitingNextCycle(c)?'✓ ĐÃ ĐÁO VÀ THANH TOÁN ĐỦ':Cards.remaining(c)===0?'✓ ĐÃ ĐÁO VÀ THANH TOÁN ĐỦ':'Còn '+h(amount(Cards.remaining(c)))}</strong></div>`:''}</button>`;
+    }).join('');
+    [...$('cards-list').children].forEach((el,i)=>{const c=cards[i];el.style.setProperty('--card-color',palette[c.color]);el.querySelector('.meter-bar').style.setProperty('--usage',hidden?'0':String(c.limit>0?Math.max(0,Math.min(1,(c.limit-c.available)/c.limit)):0));el.classList.toggle('payment-done',c.cycleDebt>0&&(waitingNextCycle(c)||Cards.remaining(c)===0));});
+    const otherList=$('other-cards-list'), otherDisclosure=$('other-cards');
+    if(otherList&&otherDisclosure){
+      const other=[...$('cards-list').querySelectorAll('.card-item:not(.needs-payment)')];
+      other.forEach(el=>otherList.appendChild(el));
+      $('other-cards-count').textContent=`${other.length} thẻ`;
+      otherDisclosure.hidden=other.length===0;
+    }
+    const upcoming=[...state.cards].sort((a,b)=>schedule(a).days-schedule(b).days);
+    $('upcoming-strip').hidden=upcoming.length===0;
+    if(upcoming.length){const c=upcoming[0],s=schedule(c);$('upcoming-text').textContent=`${s.label} · ${c.bank} chốt sao kê`;$('upcoming-strip').setAttribute('aria-label',`Xem lịch sao kê. ${$('upcoming-text').textContent}`);}
+    $('statement-list').innerHTML=upcoming.length?upcoming.map(c=>{const s=schedule(c);return `<button class="statement-row" data-id="${h(c.id)}"><div class="date-box"><strong>${String(s.date.getDate()).padStart(2,'0')}</strong><small>THÁNG ${s.date.getMonth()+1}</small></div><div class="statement-info"><h3>${h(c.bank)}</h3><p>•••• ${h(c.last4)} · Sao kê ngày ${c.
