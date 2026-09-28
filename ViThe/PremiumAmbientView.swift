@@ -362,6 +362,8 @@ final class PremiumAmbientView: UIView {
     }
 
     private func configureScene(for theme: String, palette: PremiumThemePalette) {
+        // Performance profile: particles/grass are rendered only by CinematicFXOverlayView.
+        // Keeping them disabled here removes the duplicate emitter pass that caused scroll/input lag.
         fireEmitter.birthRate = 0
         emberEmitter.birthRate = 0
         snowEmitter.birthRate = 0
@@ -374,70 +376,32 @@ final class PremiumAmbientView: UIView {
 
         switch theme {
         case "coral":
-            fireEmitter.birthRate = 1.0
-            emberEmitter.birthRate = 1.0
-            sparkleEmitter.birthRate = 0.18
             auroraBandA.colors = [
                 UIColor.clear.cgColor,
-                UIColor(hex: 0xFF512F, alpha: 0.13).cgColor,
-                UIColor(hex: 0xFFCC70, alpha: 0.22).cgColor,
-                UIColor(hex: 0xFF6B35, alpha: 0.09).cgColor,
+                UIColor(hex: 0xFF512F, alpha: 0.10).cgColor,
+                UIColor(hex: 0xFFCC70, alpha: 0.18).cgColor,
+                UIColor(hex: 0xFF6B35, alpha: 0.07).cgColor,
                 UIColor.clear.cgColor
             ]
-            auroraBandA.opacity = 0.52
-
+            auroraBandA.opacity = 0.34
         case "arctic":
-            snowEmitter.birthRate = 1.0
-            mistEmitter.birthRate = 0.42
-            sparkleEmitter.birthRate = 0.42
-            setAurora(primary: UIColor(hex: 0x67E8FF), secondary: UIColor(hex: 0xB7F7FF), opacity: 0.52)
-
+            setAurora(primary: UIColor(hex: 0x67E8FF), secondary: UIColor(hex: 0xB7F7FF), opacity: 0.34)
         case "sapphire":
-            snowEmitter.birthRate = 0.36
-            mistEmitter.birthRate = 0.24
-            sparkleEmitter.birthRate = 0.32
-            setAurora(primary: UIColor(hex: 0x38D7FF), secondary: UIColor(hex: 0x6E77FF), opacity: 0.38)
-
+            setAurora(primary: UIColor(hex: 0x38D7FF), secondary: UIColor(hex: 0x6E77FF), opacity: 0.28)
         case "emerald":
-            grassContainer.opacity = 0.68
-            fireflyEmitter.birthRate = 1.0
-            mistEmitter.birthRate = 0.16
-            setAurora(primary: UIColor(hex: 0x28E29A), secondary: UIColor(hex: 0xE3C86A), opacity: 0.22)
-
+            setAurora(primary: UIColor(hex: 0x28E29A), secondary: UIColor(hex: 0xE3C86A), opacity: 0.16)
         case "lavender":
-            mistEmitter.birthRate = 0.20
-            sparkleEmitter.birthRate = 0.52
-            setAurora(primary: UIColor(hex: 0xA06DFF), secondary: UIColor(hex: 0xEEB3FF), opacity: 0.56)
-
+            setAurora(primary: UIColor(hex: 0xA06DFF), secondary: UIColor(hex: 0xEEB3FF), opacity: 0.34)
         case "midnight":
-            sparkleEmitter.birthRate = 0.26
-            mistEmitter.birthRate = 0.08
-            setAurora(primary: UIColor(hex: 0x20D7FF), secondary: UIColor(hex: 0x39FFCB), opacity: 0.34)
-
+            setAurora(primary: UIColor(hex: 0x20D7FF), secondary: UIColor(hex: 0x39FFCB), opacity: 0.24)
         case "graphite":
-            sparkleEmitter.birthRate = 0.20
-            mistEmitter.birthRate = 0.06
-            setAurora(primary: UIColor(hex: 0x16CFC0), secondary: UIColor(hex: 0x8BFFF4), opacity: 0.24)
-
-        case "pearl":
-            sparkleEmitter.birthRate = 0.30
-            mistEmitter.birthRate = 0.16
-            snowEmitter.birthRate = 0.10
-
+            setAurora(primary: UIColor(hex: 0x16CFC0), secondary: UIColor(hex: 0x8BFFF4), opacity: 0.18)
         case "rose":
-            sparkleEmitter.birthRate = 0.34
-            mistEmitter.birthRate = 0.14
-            setAurora(primary: UIColor(hex: 0xF0A690), secondary: UIColor(hex: 0xFFE7DC), opacity: 0.18)
-
+            setAurora(primary: UIColor(hex: 0xF0A690), secondary: UIColor(hex: 0xFFE7DC), opacity: 0.14)
         case "champagne":
-            sparkleEmitter.birthRate = 0.58
-            emberEmitter.birthRate = 0.08
-            setAurora(primary: UIColor(hex: 0xE8B75C), secondary: UIColor(hex: 0xFFF1AF), opacity: 0.22)
-
+            setAurora(primary: UIColor(hex: 0xE8B75C), secondary: UIColor(hex: 0xFFF1AF), opacity: 0.16)
         default:
-            mistEmitter.birthRate = 0.16
-            sparkleEmitter.birthRate = 0.20
-            setAurora(primary: palette.glowPrimary, secondary: palette.glowSecondary, opacity: 0.18)
+            setAurora(primary: palette.glowPrimary, secondary: palette.glowSecondary, opacity: 0.13)
         }
     }
 
