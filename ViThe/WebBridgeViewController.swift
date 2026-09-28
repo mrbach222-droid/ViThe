@@ -330,11 +330,11 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         reportTheme();
         new MutationObserver(reportTheme).observe(document.body, {attributes:true, attributeFilter:['data-theme']});
 
-        const hapticSelector = '.bottom-nav button:not(.dao-nav-button),.theme-choice,.close-button,.primary-button,.secondary-button,.loan-action,.dao-service,.shopping-add,.shopping-visit,.shopping-back';
+        const hapticSelector = '.bottom-nav button,.theme-choice,.close-button,.primary-button,.secondary-button,.loan-action,.dao-service,.shopping-add,.shopping-visit,.shopping-back';
         document.addEventListener('click', (event) => {
           const node = event.target instanceof Element ? event.target.closest(hapticSelector) : null;
           if (!node) return;
-          const style = node.matches('.primary-button,.dao-service') ? 'soft' : 'selection';
+          const style = node.matches('.dao-nav-button') ? 'dao' : node.matches('.primary-button,.dao-service') ? 'soft' : 'selection';
           send({type:'haptic', style});
         }, {passive:true});
       };
