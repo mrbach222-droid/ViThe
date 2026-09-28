@@ -3,14 +3,36 @@ import WebKit
 import UserNotifications
 
 final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
+    private let ambientView = PremiumAmbientView()
     private var webView: WKWebView!
+    private var lightStatusBar = false
+    private var activeTheme = "glass"
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        lightStatusBar ? .lightContent : .darkContent
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .clear
+
+        ambientView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(ambientView)
+        NSLayoutConstraint.activate([
+            ambientView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            ambientView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            ambientView.topAnchor.constraint(equalTo: view.topAnchor),
+            ambientView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
 
         let controller = WKUserContentController()
         controller.add(self, name: "creditcards")
+        controller.add(self, name: "visuals")
+        controller.addUserScript(WKUserScript(
+            source: Self.premiumHostScript,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        ))
 
         let config = WKWebViewConfiguration()
         config.userContentController = controller
@@ -20,6 +42,18 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         web.translatesAutoresizingMaskIntoConstraints = false
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = true
+        web.allowsLinkPreview = false
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.underPageBackgroundColor = .clear
+        web.scrollView.backgroundColor = .clear
+        web.scrollView.bounces = true
+        web.scrollView.alwaysBounceVertical = true
+        web.scrollView.alwaysBounceHorizontal = false
+        web.scrollView.keyboardDismissMode = .interactive
+        web.scrollView.showsVerticalScrollIndicator = false
+        web.scrollView.showsHorizontalScrollIndicator = false
+
         view.addSubview(web)
         NSLayoutConstraint.activate([
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -38,9 +72,22 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
     deinit {
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "creditcards")
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "visuals")
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.evaluateJavaScript("document.body && document.body.dataset ? (document.body.dataset.theme || 'glass') : 'glass'") { [weak self] value, _ in
+            guard let self, let theme = value as? String else { return }
+            self.applyNativeTheme(theme, animated: false)
+        }
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "visuals" {
+            handleVisualMessage(message.body)
+            return
+        }
+
         guard message.name == "creditcards",
               let body = message.body as? [String: Any],
               let id = body["id"] as? String,
@@ -61,6 +108,12 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                 NotificationScheduler.shared.sync(state: object) { _ in }
                 reply(id: id, data: ["saved": true])
             } catch { reply(id: id, error: error.localizedDescription) }
+
+        case "haptic":
+            let dict = data as? [String: Any]
+            let style = dict?["style"] as? String ?? "medium"
+            PremiumHaptics.fire(style)
+            reply(id: id, data: ["fired": true, "style": style])
 
         case "enableNotifications":
             NotificationScheduler.shared.requestPermission { granted in
@@ -118,6 +171,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         case "openDaoService":
             let dict = data as? [String: Any]
             let service = dict?["service"] as? String ?? ""
+            PremiumHaptics.fire("soft")
             openService(service, id: id)
 
         case "openShoppingLink":
@@ -125,6 +179,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             guard let raw = dict?["url"] as? String, let url = URL(string: raw) else {
                 reply(id: id, error: "Link sản phẩm chưa hợp lệ."); return
             }
+            PremiumHaptics.fire("selection")
             UIApplication.shared.open(url, options: [:]) { opened in
                 self.reply(id: id, data: ["opened": opened, "destination": "external"])
             }
@@ -134,11 +189,38 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         }
     }
 
+    private func handleVisualMessage(_ rawBody: Any) {
+        guard let body = rawBody as? [String: Any], let type = body["type"] as? String else { return }
+        switch type {
+        case "theme":
+            let theme = body["theme"] as? String ?? "glass"
+            applyNativeTheme(theme, animated: true)
+        case "haptic":
+            PremiumHaptics.fire(body["style"] as? String ?? "light")
+        default:
+            break
+        }
+    }
+
+    private func applyNativeTheme(_ rawTheme: String, animated: Bool) {
+        let theme = rawTheme.isEmpty ? "glass" : rawTheme.lowercased()
+        guard theme != activeTheme || !animated else { return }
+        activeTheme = theme
+        let palette = PremiumThemePalette.named(theme)
+        ambientView.apply(theme: theme, animated: animated)
+        lightStatusBar = palette.prefersLightStatusBar
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
     private func openService(_ service: String, id: String) {
         if service == "zalopay" {
             let controller = ZaloPayViewController()
             let nav = UINavigationController(rootViewController: controller)
             nav.modalPresentationStyle = .pageSheet
+            if let sheet = nav.sheetPresentationController {
+                sheet.prefersGrabberVisible = true
+                sheet.preferredCornerRadius = 28
+            }
             present(nav, animated: true) {
                 self.reply(id: id, data: ["opened": true, "destination": "autofill"])
             }
@@ -188,16 +270,77 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     }
 
     private func showError(_ text: String) {
+        let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialLight))
+        material.layer.cornerRadius = 22
+        material.clipsToBounds = true
+        material.translatesAutoresizingMaskIntoConstraints = false
+
         let label = UILabel()
         label.text = text
         label.numberOfLines = 0
         label.textAlignment = .center
+        label.textColor = UIColor(red: 0.08, green: 0.22, blue: 0.24, alpha: 1)
         label.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(label)
+        material.contentView.addSubview(label)
+        view.addSubview(material)
+
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
-            label.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+            material.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            material.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            material.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: material.contentView.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(equalTo: material.contentView.trailingAnchor, constant: -20),
+            label.topAnchor.constraint(equalTo: material.contentView.topAnchor, constant: 18),
+            label.bottomAnchor.constraint(equalTo: material.contentView.bottomAnchor, constant: -18)
         ])
     }
+
+    private static let premiumHostScript = #"""
+    (() => {
+      if (window.__vitheNativePremiumInstalled) return;
+      window.__vitheNativePremiumInstalled = true;
+
+      const send = (payload) => {
+        try { window.webkit?.messageHandlers?.visuals?.postMessage(payload); } catch (_) {}
+      };
+
+      const install = () => {
+        if (!document.body) return;
+        document.body.classList.add('native-premium-host');
+
+        const style = document.createElement('style');
+        style.id = 'native-premium-host-style';
+        style.textContent = `
+          html,body{background-color:transparent!important;-webkit-font-smoothing:antialiased!important;text-rendering:optimizeLegibility!important}
+          body.native-premium-host.premium-theme::before{opacity:.72!important}
+          body.native-premium-host.premium-theme::after{opacity:.62!important}
+          body.native-premium-host[data-theme="glass"]::before{opacity:.78!important}
+          body.native-premium-host .topbar,body.native-premium-host .bottom-nav{-webkit-backdrop-filter:blur(26px) saturate(165%)!important;backdrop-filter:blur(26px) saturate(165%)!important}
+          body.native-premium-host .card-item,body.native-premium-host .overview,body.native-premium-host .rollover-summary,body.native-premium-host .statement-row,body.native-premium-host .loan-card,body.native-premium-host .loan-overview,body.native-premium-host .data-card,body.native-premium-host .dao-service,body.native-premium-host dialog{-webkit-transform:translateZ(0);transform:translateZ(0)}
+        `;
+        document.head.appendChild(style);
+
+        let lastTheme = '';
+        const reportTheme = () => {
+          const theme = (document.body.dataset.theme || 'glass').toLowerCase();
+          if (theme === lastTheme) return;
+          lastTheme = theme;
+          send({type:'theme', theme});
+        };
+        reportTheme();
+        new MutationObserver(reportTheme).observe(document.body, {attributes:true, attributeFilter:['data-theme']});
+
+        const hapticSelector = '.bottom-nav button:not(.dao-nav-button),.theme-choice,.close-button,.primary-button,.secondary-button,.loan-action,.dao-service,.shopping-add,.shopping-visit,.shopping-back';
+        document.addEventListener('click', (event) => {
+          const node = event.target instanceof Element ? event.target.closest(hapticSelector) : null;
+          if (!node) return;
+          const style = node.matches('.primary-button,.dao-service') ? 'soft' : 'selection';
+          send({type:'haptic', style});
+        }, {passive:true});
+      };
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install, {once:true});
+      else install();
+    })();
+    """#
 }
