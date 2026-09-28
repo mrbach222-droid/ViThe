@@ -312,11 +312,92 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         style.id = 'native-premium-host-style';
         style.textContent = `
           html,body{background-color:transparent!important;-webkit-font-smoothing:antialiased!important;text-rendering:optimizeLegibility!important}
-          body.native-premium-host.premium-theme::before{opacity:.32!important}
-          body.native-premium-host.premium-theme::after{opacity:.44!important}
-          body.native-premium-host[data-theme="glass"]::before{opacity:.34!important}
-          body.native-premium-host .topbar,body.native-premium-host .bottom-nav{-webkit-backdrop-filter:blur(26px) saturate(165%)!important;backdrop-filter:blur(26px) saturate(165%)!important}
-          body.native-premium-host .card-item,body.native-premium-host .overview,body.native-premium-host .rollover-summary,body.native-premium-host .statement-row,body.native-premium-host .loan-card,body.native-premium-host .loan-overview,body.native-premium-host .data-card,body.native-premium-host .dao-service,body.native-premium-host dialog{-webkit-transform:translateZ(0);transform:translateZ(0)}
+          body.native-premium-host.premium-theme::before{opacity:.24!important}
+          body.native-premium-host.premium-theme::after{opacity:.34!important}
+          body.native-premium-host[data-theme="glass"]::before{opacity:.28!important}
+          body.native-premium-host .topbar,body.native-premium-host .bottom-nav{-webkit-backdrop-filter:blur(28px) saturate(172%)!important;backdrop-filter:blur(28px) saturate(172%)!important}
+          body.native-premium-host .bottom-nav{overflow:visible!important}
+          body.native-premium-host .card-item,body.native-premium-host .overview,body.native-premium-host .rollover-summary,body.native-premium-host .statement-row,body.native-premium-host .loan-card,body.native-premium-host .loan-overview,body.native-premium-host .data-card,body.native-premium-host .dao-service,body.native-premium-host dialog{-webkit-transform:translateZ(0);transform:translateZ(0);-webkit-backdrop-filter:blur(22px) saturate(162%)!important;backdrop-filter:blur(22px) saturate(162%)!important}
+
+          @keyframes daoConceptBreath{0%,100%{filter:saturate(1.02) brightness(1);box-shadow:0 14px 28px rgba(7,38,48,.26),inset 0 2px 5px rgba(255,255,255,.55),inset 0 -9px 15px rgba(0,0,0,.27)}50%{filter:saturate(1.18) brightness(1.09);box-shadow:0 18px 34px rgba(7,38,48,.30),0 0 24px var(--dao-aura,rgba(83,230,208,.34)),inset 0 3px 7px rgba(255,255,255,.68),inset 0 -10px 17px rgba(0,0,0,.28)}}
+          @keyframes daoHaloSpin{to{transform:rotate(360deg)}}
+          @keyframes daoLiquidSweep{0%,100%{transform:translate3d(-16%,-9%,0) rotate(-14deg);opacity:.56}50%{transform:translate3d(14%,12%,0) rotate(10deg);opacity:.92}}
+          @keyframes daoFirePulse{0%,100%{filter:saturate(1.08) brightness(1)}50%{filter:saturate(1.35) brightness(1.14)}}
+          @keyframes daoIcePulse{0%,100%{filter:brightness(1) saturate(1.05)}50%{filter:brightness(1.16) saturate(1.28)}}
+          @keyframes titleGlowPulse{0%,100%{opacity:.88}50%{opacity:1}}
+
+          body.native-premium-host .dao-nav-button{
+            isolation:isolate!important;
+            overflow:visible!important;
+            background-size:170% 170%!important;
+            background-position:36% 26%!important;
+            border-color:rgba(246,255,255,.90)!important;
+            animation:daoConceptBreath 4.8s ease-in-out infinite!important;
+            will-change:filter,box-shadow!important;
+          }
+          body.native-premium-host .dao-nav-button::before{
+            content:""!important;
+            position:absolute!important;
+            inset:-9%!important;
+            border-radius:50%!important;
+            pointer-events:none!important;
+            background:conic-gradient(from 20deg,transparent 0 12%,var(--dao-glow,#84f7e8) 20%,transparent 31% 55%,rgba(255,255,255,.90) 64%,transparent 74% 100%)!important;
+            opacity:.48!important;
+            filter:blur(5px)!important;
+            mix-blend-mode:screen!important;
+            animation:daoHaloSpin 9s linear infinite!important;
+            z-index:-1!important;
+          }
+          body.native-premium-host .dao-nav-button::after{
+            content:""!important;
+            position:absolute!important;
+            inset:7%!important;
+            border-radius:50%!important;
+            pointer-events:none!important;
+            background:
+              radial-gradient(circle at 30% 18%,rgba(255,255,255,.92) 0 4%,rgba(255,255,255,.30) 12%,transparent 31%),
+              radial-gradient(circle at 67% 75%,var(--dao-core,rgba(90,239,215,.30)),transparent 46%),
+              linear-gradient(128deg,transparent 12%,rgba(255,255,255,.24) 44%,transparent 63%)!important;
+            box-shadow:inset 0 1px 0 rgba(255,255,255,.72),inset 0 -5px 12px rgba(1,20,25,.20)!important;
+            mix-blend-mode:screen!important;
+            animation:daoLiquidSweep 5.6s ease-in-out infinite!important;
+          }
+          body.native-premium-host .dao-nav-button span{position:relative!important;z-index:2!important;text-shadow:0 2px 4px rgba(0,0,0,.42),0 0 12px rgba(255,255,255,.18)!important}
+          body.native-premium-host .bank-info h3,body.native-premium-host .statement-row h3{animation:titleGlowPulse 4.4s ease-in-out infinite!important}
+
+          body.native-premium-host[data-theme="glass"]{--dao-glow:#9ffbea;--dao-core:rgba(70,232,204,.34);--dao-aura:rgba(70,232,204,.34)}
+          body.native-premium-host[data-theme="glass"] .dao-nav-button{background:radial-gradient(circle at 28% 20%,#cafff7 0,#73dcca 18%,#2a887d 48%,#0b3f49 76%,#071f2a 100%)!important}
+
+          body.native-premium-host[data-theme="midnight"]{--dao-glow:#43e6ff;--dao-core:rgba(21,199,255,.44);--dao-aura:rgba(31,213,255,.46)}
+          body.native-premium-host[data-theme="midnight"] .dao-nav-button{background:radial-gradient(circle at 30% 18%,#d9fbff 0,#47d7ff 13%,#126b9b 39%,#072a4b 67%,#020813 100%)!important}
+
+          body.native-premium-host[data-theme="pearl"]{--dao-glow:#ffffff;--dao-core:rgba(117,224,219,.34);--dao-aura:rgba(90,205,208,.31)}
+          body.native-premium-host[data-theme="pearl"] .dao-nav-button{background:radial-gradient(circle at 28% 18%,#ffffff 0,#e4fbf9 20%,#a9dedb 48%,#5a9ca1 74%,#31565f 100%)!important}
+
+          body.native-premium-host[data-theme="rose"]{--dao-glow:#ffd4c8;--dao-core:rgba(234,129,111,.39);--dao-aura:rgba(224,118,99,.38)}
+          body.native-premium-host[data-theme="rose"] .dao-nav-button{background:radial-gradient(circle at 28% 18%,#fff0e8 0,#f6b6a4 18%,#cf7769 46%,#844e54 73%,#3c2937 100%)!important}
+
+          body.native-premium-host[data-theme="sapphire"]{--dao-glow:#9ef6ff;--dao-core:rgba(44,214,255,.50);--dao-aura:rgba(40,203,255,.52)}
+          body.native-premium-host[data-theme="sapphire"] .dao-nav-button{background:radial-gradient(circle at 28% 16%,#efffff 0,#8df4ff 13%,#2dc7ff 31%,#176ebd 56%,#082d69 78%,#04162e 100%)!important;animation:daoConceptBreath 4.8s ease-in-out infinite,daoIcePulse 3.8s ease-in-out infinite!important}
+
+          body.native-premium-host[data-theme="emerald"]{--dao-glow:#8dffd1;--dao-core:rgba(37,228,161,.43);--dao-aura:rgba(35,225,153,.46)}
+          body.native-premium-host[data-theme="emerald"] .dao-nav-button{background:radial-gradient(circle at 28% 17%,#e6ffe9 0,#8cf2bd 15%,#2ba96f 39%,#0b5a3f 64%,#032219 85%,#010b08 100%)!important}
+
+          body.native-premium-host[data-theme="lavender"]{--dao-glow:#efc8ff;--dao-core:rgba(185,111,255,.43);--dao-aura:rgba(185,111,255,.43)}
+          body.native-premium-host[data-theme="lavender"] .dao-nav-button{background:radial-gradient(circle at 28% 17%,#fff2ff 0,#dfbcff 15%,#a56bdf 39%,#62508e 67%,#30274a 100%)!important}
+
+          body.native-premium-host[data-theme="coral"]{--dao-glow:#ffd06f;--dao-core:rgba(255,84,42,.56);--dao-aura:rgba(255,91,43,.58)}
+          body.native-premium-host[data-theme="coral"] .dao-nav-button{background:radial-gradient(circle at 32% 16%,#fff7cf 0,#ffc568 11%,#ff7c38 28%,#ed3f2c 50%,#8f211d 73%,#351217 100%)!important;animation:daoConceptBreath 4.0s ease-in-out infinite,daoFirePulse 2.2s ease-in-out infinite!important}
+          body.native-premium-host[data-theme="coral"] .dao-nav-button::before{background:conic-gradient(from 0deg,transparent 0 10%,#ffcf6c 17%,#ff5a30 28%,transparent 38% 52%,#ffd987 62%,#ff6b32 72%,transparent 84% 100%)!important;filter:blur(6px)!important;opacity:.68!important}
+
+          body.native-premium-host[data-theme="graphite"]{--dao-glow:#78fff1;--dao-core:rgba(31,219,201,.43);--dao-aura:rgba(31,219,201,.48)}
+          body.native-premium-host[data-theme="graphite"] .dao-nav-button{background:radial-gradient(circle at 30% 18%,#d6fffa 0,#5ce3d6 13%,#20766f 38%,#17363a 64%,#060d0f 100%)!important}
+
+          body.native-premium-host[data-theme="arctic"]{--dao-glow:#d9fbff;--dao-core:rgba(81,207,243,.39);--dao-aura:rgba(65,190,236,.46)}
+          body.native-premium-host[data-theme="arctic"] .dao-nav-button{background:radial-gradient(circle at 27% 15%,#ffffff 0,#dcfbff 16%,#91dff5 39%,#45a8d4 63%,#28698d 82%,#173a53 100%)!important;animation:daoConceptBreath 4.8s ease-in-out infinite,daoIcePulse 4.2s ease-in-out infinite!important}
+
+          body.native-premium-host[data-theme="champagne"]{--dao-glow:#ffeaa5;--dao-core:rgba(229,181,85,.41);--dao-aura:rgba(224,172,65,.43)}
+          body.native-premium-host[data-theme="champagne"] .dao-nav-button{background:radial-gradient(circle at 29% 17%,#fffceb 0,#f7df9d 16%,#d7a94f 39%,#966631 65%,#4e321c 100%)!important}
         `;
         document.head.appendChild(style);
 
