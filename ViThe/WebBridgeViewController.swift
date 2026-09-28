@@ -4,6 +4,8 @@ import UserNotifications
 
 final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
     private let ambientView = PremiumAmbientView()
+    private let cinematicShaderView = CinematicShaderView()
+    private let cinematicOverlayView = CinematicFXOverlayView()
     private var webView: WKWebView!
     private var lightStatusBar = false
     private var activeTheme = "glass"
@@ -23,6 +25,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             ambientView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             ambientView.topAnchor.constraint(equalTo: view.topAnchor),
             ambientView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+
+        cinematicShaderView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(cinematicShaderView)
+        NSLayoutConstraint.activate([
+            cinematicShaderView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cinematicShaderView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cinematicShaderView.topAnchor.constraint(equalTo: view.topAnchor),
+            cinematicShaderView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
 
         let controller = WKUserContentController()
@@ -62,6 +73,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             web.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         webView = web
+
+        cinematicOverlayView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(cinematicOverlayView)
+        NSLayoutConstraint.activate([
+            cinematicOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cinematicOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cinematicOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
+            cinematicOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
 
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") else {
             showError("Không tìm thấy web/index.html trong ứng dụng.")
@@ -208,6 +228,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         activeTheme = theme
         let palette = PremiumThemePalette.named(theme)
         ambientView.apply(theme: theme, animated: animated)
+        cinematicShaderView.apply(theme: theme)
+        cinematicOverlayView.apply(theme: theme)
         lightStatusBar = palette.prefersLightStatusBar
         setNeedsStatusBarAppearanceUpdate()
     }
