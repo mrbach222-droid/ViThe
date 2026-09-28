@@ -26,7 +26,8 @@ final class CinematicShaderView: MTKView, MTKViewDelegate {
         framebufferOnly = true
         enableSetNeedsDisplay = false
         isPaused = false
-        preferredFramesPerSecond = 60
+        preferredFramesPerSecond = UIAccessibility.isReduceMotionEnabled ? 20 : 30
+        contentScaleFactor = min(UIScreen.main.scale, 1.5)
         colorPixelFormat = .bgra8Unorm
         clearColor = MTLClearColorMake(0, 0, 0, 0)
 
@@ -157,23 +158,23 @@ final class CinematicFXOverlayView: UIView {
 
         switch theme.lowercased() {
         case "coral":
-            fireEmitter.birthRate = 1.0
-            emberEmitter.birthRate = 1.0
-            sparkleEmitter.birthRate = 0.12
+            fireEmitter.birthRate = 0.72
+            emberEmitter.birthRate = 0.72
+            sparkleEmitter.birthRate = 0.08
         case "arctic", "sapphire":
-            snowEmitter.birthRate = theme.lowercased() == "arctic" ? 1.0 : 0.62
-            sparkleEmitter.birthRate = 0.34
+            snowEmitter.birthRate = theme.lowercased() == "arctic" ? 0.68 : 0.42
+            sparkleEmitter.birthRate = 0.20
         case "emerald":
-            fireflyEmitter.birthRate = 1.0
+            fireflyEmitter.birthRate = 0.64
             sparkleEmitter.birthRate = 0.12
-            leftGrass.opacity = 0.58
-            rightGrass.opacity = 0.58
+            leftGrass.opacity = 0.48
+            rightGrass.opacity = 0.48
         case "lavender", "champagne", "rose", "pearl":
-            sparkleEmitter.birthRate = 0.46
+            sparkleEmitter.birthRate = 0.24
         case "midnight", "graphite":
-            sparkleEmitter.birthRate = 0.22
+            sparkleEmitter.birthRate = 0.14
         default:
-            sparkleEmitter.birthRate = 0.16
+            sparkleEmitter.birthRate = 0.10
         }
     }
 
@@ -207,7 +208,7 @@ final class CinematicFXOverlayView: UIView {
     private func makeFireCell() -> CAEmitterCell {
         let c = CAEmitterCell()
         c.contents = softParticle.cgImage
-        c.birthRate = 26
+        c.birthRate = 15
         c.lifetime = 1.0
         c.lifetimeRange = 0.35
         c.velocity = 92
@@ -225,7 +226,7 @@ final class CinematicFXOverlayView: UIView {
     private func makeEmberCell() -> CAEmitterCell {
         let c = CAEmitterCell()
         c.contents = tinyParticle.cgImage
-        c.birthRate = 12
+        c.birthRate = 7
         c.lifetime = 4.1
         c.lifetimeRange = 1.6
         c.velocity = 52
@@ -243,7 +244,7 @@ final class CinematicFXOverlayView: UIView {
     private func makeSnowCell() -> CAEmitterCell {
         let c = CAEmitterCell()
         c.contents = tinyParticle.cgImage
-        c.birthRate = 17
+        c.birthRate = 10
         c.lifetime = 9.0
         c.lifetimeRange = 3.0
         c.velocity = 31
@@ -264,7 +265,7 @@ final class CinematicFXOverlayView: UIView {
     private func makeSparkleCell() -> CAEmitterCell {
         let c = CAEmitterCell()
         c.contents = tinyParticle.cgImage
-        c.birthRate = 4.5
+        c.birthRate = 2.8
         c.lifetime = 6.6
         c.lifetimeRange = 2.8
         c.velocity = 4
@@ -281,7 +282,7 @@ final class CinematicFXOverlayView: UIView {
     private func makeFireflyCell() -> CAEmitterCell {
         let c = CAEmitterCell()
         c.contents = tinyParticle.cgImage
-        c.birthRate = 3.8
+        c.birthRate = 2.5
         c.lifetime = 9.5
         c.lifetimeRange = 3.8
         c.velocity = 7
