@@ -35,7 +35,7 @@ float noise2(float2 p) {
 float fbm(float2 p) {
     float s = 0.0;
     float a = 0.5;
-    for (int i=0; i<5; i++) {
+    for (int i=0; i<3; i++) {
         s += a * noise2(p);
         p = p * 2.03 + float2(17.7, 9.2);
         a *= 0.5;
