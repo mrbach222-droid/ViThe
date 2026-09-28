@@ -22,7 +22,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe
+        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe.personal
         PRODUCT_NAME: ViThe
         INFOPLIST_FILE: ViThe/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
