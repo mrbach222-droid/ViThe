@@ -312,9 +312,9 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         style.id = 'native-premium-host-style';
         style.textContent = `
           html,body{background-color:transparent!important;-webkit-font-smoothing:antialiased!important;text-rendering:optimizeLegibility!important}
-          body.native-premium-host.premium-theme::before{opacity:.72!important}
-          body.native-premium-host.premium-theme::after{opacity:.62!important}
-          body.native-premium-host[data-theme="glass"]::before{opacity:.78!important}
+          body.native-premium-host.premium-theme::before{opacity:.32!important}
+          body.native-premium-host.premium-theme::after{opacity:.44!important}
+          body.native-premium-host[data-theme="glass"]::before{opacity:.34!important}
           body.native-premium-host .topbar,body.native-premium-host .bottom-nav{-webkit-backdrop-filter:blur(26px) saturate(165%)!important;backdrop-filter:blur(26px) saturate(165%)!important}
           body.native-premium-host .card-item,body.native-premium-host .overview,body.native-premium-host .rollover-summary,body.native-premium-host .statement-row,body.native-premium-host .loan-card,body.native-premium-host .loan-overview,body.native-premium-host .data-card,body.native-premium-host .dao-service,body.native-premium-host dialog{-webkit-transform:translateZ(0);transform:translateZ(0)}
         `;
