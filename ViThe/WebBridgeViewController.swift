@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, UIDocumentPickerDelegate {
     private enum PickerPurpose {
         case folder
-        case exportBackup
+        case importBackup
     }
 
     private let ambientView = PremiumAmbientView()
@@ -250,18 +250,49 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
 
         case "exportDriveBackup":
-            do {
-                let state = try StateStore.shared.loadObject()
-                let url = try StateStore.shared.exportJSON(state)
-                pickerReplyID = id
-                pickerPurpose = .exportBackup
-                let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
-                picker.delegate = self
-                picker.allowsMultipleSelection = false
-                present(picker, animated: true)
-            } catch {
-                reply(id: id, error: error.localizedDescription)
+            sendTransferProgress(
+                kind: "backup",
+                percent: 3,
+                title: "Đang sao lưu",
+                detail: "Đang chuẩn bị dữ liệu…"
+            )
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let url = try BackupPackageStore.shared.createBackup { percent, detail in
+                        self.sendTransferProgress(
+                            kind: "backup",
+                            percent: percent,
+                            title: "Đang sao lưu",
+                            detail: detail
+                        )
+                    }
+                    DispatchQueue.main.async {
+                        self.sendTransferProgress(
+                            kind: "backup",
+                            percent: 72,
+                            title: "Đang sao lưu",
+                            detail: "Chọn Google Drive trong bảng chia sẻ để lưu file."
+                        )
+                        self.presentBackupShare(url: url, replyID: id)
+                    }
+                } catch {
+                    self.reply(id: id, error: error.localizedDescription)
+                }
             }
+
+        case "restoreDriveBackup":
+            pickerReplyID = id
+            pickerPurpose = .importBackup
+            sendTransferProgress(
+                kind: "restore",
+                percent: 3,
+                title: "Khôi phục dữ liệu",
+                detail: "Chọn file backup từ Google Drive."
+            )
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: true)
+            picker.delegate = self
+            picker.allowsMultipleSelection = false
+            present(picker, animated: true)
 
         case "exportCSV":
             do {
@@ -303,19 +334,121 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                 reply(id: id, error: error.localizedDescription)
             }
 
-        case .exportBackup:
-            reply(id: id, data: ["saved": true, "name": url.lastPathComponent])
+        case .importBackup:
+            sendTransferProgress(
+                kind: "restore",
+                percent: 10,
+                title: "Khôi phục dữ liệu",
+                detail: "Đang mở file backup…"
+            )
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let (state, mediaCount) = try BackupPackageStore.shared.restoreBackup(from: url) { percent, detail in
+                        self.sendTransferProgress(
+                            kind: "restore",
+                            percent: percent,
+                            title: "Khôi phục dữ liệu",
+                            detail: detail
+                        )
+                    }
+
+                    let customerCount = (state["customers"] as? [[String: Any]])?.count ?? 0
+                    DispatchQueue.main.async {
+                        NotificationScheduler.shared.sync(state: state) { _ in
+                            self.sendTransferProgress(
+                                kind: "restore",
+                                percent: 100,
+                                title: "Khôi phục thành công",
+                                detail: "Đã khôi phục \(customerCount) khách hàng và \(mediaCount) ảnh."
+                            )
+                            self.reply(id: id, data: [
+                                "restored": true,
+                                "customers": customerCount,
+                                "media": mediaCount,
+                                "state": state
+                            ])
+                        }
+                    }
+                } catch {
+                    self.reply(id: id, error: error.localizedDescription)
+                }
+            }
 
         case .none:
-            reply(id: id, data: ["saved": true, "name": url.lastPathComponent])
+            reply(id: id, data: ["cancelled": true])
         }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         guard let id = pickerReplyID else { return }
+        let purpose = pickerPurpose
         pickerReplyID = nil
         pickerPurpose = nil
+        if case .importBackup = purpose {
+            sendTransferProgress(
+                kind: "restore",
+                percent: 0,
+                title: "Đã hủy khôi phục",
+                detail: "Dữ liệu hiện tại không thay đổi."
+            )
+        }
         reply(id: id, data: ["cancelled": true])
+    }
+
+    private func presentBackupShare(url: URL, replyID: String) {
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = view
+            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        }
+
+        sheet.completionWithItemsHandler = { _, completed, _, error in
+            if let error {
+                self.reply(id: replyID, error: error.localizedDescription)
+                return
+            }
+
+            if completed {
+                self.sendTransferProgress(
+                    kind: "backup",
+                    percent: 100,
+                    title: "Sao lưu thành công",
+                    detail: "Bản sao lưu đã được gửi tới nơi bạn chọn."
+                )
+                self.reply(id: replyID, data: [
+                    "saved": true,
+                    "name": url.lastPathComponent
+                ])
+            } else {
+                self.sendTransferProgress(
+                    kind: "backup",
+                    percent: 0,
+                    title: "Đã hủy sao lưu",
+                    detail: "Chưa có file nào được lưu."
+                )
+                self.reply(id: replyID, data: ["cancelled": true])
+            }
+        }
+
+        present(sheet, animated: true)
+    }
+
+    private func sendTransferProgress(kind: String, percent: Int, title: String, detail: String) {
+        let payload: [String: Any] = [
+            "kind": kind,
+            "percent": max(0, min(100, percent)),
+            "title": title,
+            "detail": detail
+        ]
+        guard JSONSerialization.isValidJSONObject(payload),
+              let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else { return }
+
+        DispatchQueue.main.async {
+            self.webView.evaluateJavaScript(
+                "window.DebtApp && window.DebtApp.nativeTransferProgress(\(json));"
+            )
+        }
     }
 
     private func openGoogleMaps(lat: Double, lon: Double, id: String) {
