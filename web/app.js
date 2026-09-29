@@ -242,6 +242,7 @@
   function openAddCustomer() {
     haptic("soft");
     customerDialogReturnToDetail = false;
+    customerDialogReturnToDetail = false;
     currentCustomerId = null;
     $("customerDialogTitle").textContent = "Thêm khách hàng";
     $("customerId").value = "";
@@ -426,6 +427,7 @@
     c.events = Array.isArray(c.events) ? c.events : [];
     c.events.push(record);
 
+    actionDialogReturnToDetail = false;
     actionDialogReturnToDetail = false;
     $("actionDialog").close();
     await saveState("Đã lưu lịch sử tác động");
