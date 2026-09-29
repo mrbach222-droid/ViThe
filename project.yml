@@ -1,4 +1,4 @@
-name: ViThe
+name: QuanLyKhachNo
 options:
   bundleIdPrefix: vn.ngocbach
   deploymentTarget:
@@ -12,42 +12,20 @@ settings:
     CODE_SIGNING_REQUIRED: NO
 
 targets:
-  ViThe:
+  QuanLyKhachNo:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
     sources:
       - path: ViThe
-      - path: Shared
       - path: web
         type: folder
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe.personal
-        PRODUCT_NAME: ViThe
+        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.quanlykhachno.personal
+        PRODUCT_NAME: QuanLyKhachNo
         INFOPLIST_FILE: ViThe/Info.plist
-        CODE_SIGN_ENTITLEMENTS: ViThe/ViThe.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
-    dependencies:
-      - target: ViTheWidget
-        embed: true
     scheme:
       gatherCoverageData: false
-
-  ViTheWidget:
-    type: app-extension
-    platform: iOS
-    deploymentTarget: "16.0"
-    sources:
-      - path: ViTheWidget
-      - path: Shared
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe.personal.widget7
-        PRODUCT_NAME: ViTheWidget
-        INFOPLIST_FILE: ViTheWidget/Info.plist
-        CODE_SIGN_ENTITLEMENTS: ViTheWidget/ViTheWidget.entitlements
-        APPLICATION_EXTENSION_API_ONLY: YES
-        SKIP_INSTALL: YES
-        TARGETED_DEVICE_FAMILY: "1"
