@@ -181,7 +181,7 @@ struct ViTheWidgetRootView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("SẮP THANH TOÁN")
+                    Text("CẦN THANH TOÁN & ĐÁO")
                         .font(.system(size: 9, weight: .bold))
                         .tracking(1.0)
                         .foregroundColor(Color.white.opacity(0.58))
