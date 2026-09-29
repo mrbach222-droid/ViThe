@@ -1,0 +1,41 @@
+name: QuanLyKhachNo
+options:
+  bundleIdPrefix: vn.lengocbach
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1,2'
+    CODE_SIGNING_ALLOWED: NO
+    GOOGLE_CLIENT_ID: ''
+    GOOGLE_REVERSED_CLIENT_ID: 'vn.lengocbach.khachno.google'
+targets:
+  QuanLyKhachNo:
+    type: application
+    platform: iOS
+    sources: [Sources, Assets.xcassets]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.lengocbach.quanlykhachno
+        PRODUCT_NAME: QuanLyKhachNo
+        INFOPLIST_FILE: Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: '1.0.0'
+        CURRENT_PROJECT_VERSION: '100'
+  QuanLyKhachNoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: QuanLyKhachNo
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  QuanLyKhachNo:
+    build:
+      targets:
+        QuanLyKhachNo: all
+    test:
+      targets: [QuanLyKhachNoTests]
