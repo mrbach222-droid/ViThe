@@ -1,14 +1,15 @@
-// V1.73.6 · all-pending widget build
 import WidgetKit
 import SwiftUI
 
 struct ViTheWidgetEntry: TimelineEntry {
     let date: Date
     let snapshot: ViTheWidgetSnapshot
-    let mediumPage: Int
+    let pageIndex: Int
 }
 
-struct ViTheWidgetProvider: TimelineProvider {
+struct ViTheStackProvider: TimelineProvider {
+    let pageIndex: Int
+
     func placeholder(in context: Context) -> ViTheWidgetEntry {
         ViTheWidgetEntry(
             date: Date(),
@@ -25,24 +26,16 @@ struct ViTheWidgetProvider: TimelineProvider {
                     .init(bank: "ACB Signature", last4: "8658", amount: 80489200, dueText: "Còn 20 ngày · hạn 19/10", dueIn: 20)
                 ]
             ),
-            mediumPage: 0
+            pageIndex: pageIndex
         )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ViTheWidgetEntry) -> Void) {
-        completion(.init(
-            date: Date(),
-            snapshot: ViTheWidgetShared.read(),
-            mediumPage: ViTheWidgetShared.readMediumPage()
-        ))
+        completion(.init(date: Date(), snapshot: ViTheWidgetShared.read(), pageIndex: pageIndex))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ViTheWidgetEntry>) -> Void) {
-        let entry = ViTheWidgetEntry(
-            date: Date(),
-            snapshot: ViTheWidgetShared.read(),
-            mediumPage: ViTheWidgetShared.readMediumPage()
-        )
+        let entry = ViTheWidgetEntry(date: Date(), snapshot: ViTheWidgetShared.read(), pageIndex: pageIndex)
         let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
         completion(Timeline(entries: [entry], policy: .after(next)))
     }
@@ -80,72 +73,25 @@ struct ViTheWidgetBackground: View {
     }
 }
 
-struct ViTheWidgetRootView: View {
-    @Environment(\.widgetFamily) private var family
+struct ViTheStackPageView: View {
     let entry: ViTheWidgetEntry
 
+    private var pageSize: Int { ViTheWidgetShared.mediumPageSize }
+
+    private var pageCount: Int {
+        max(1, Int(ceil(Double(entry.snapshot.upcoming.count) / Double(pageSize))))
+    }
+
+    private var normalizedPage: Int {
+        min(max(0, entry.pageIndex), pageCount - 1)
+    }
+
+    private var pageCards: [ViTheWidgetCard] {
+        let start = normalizedPage * pageSize
+        return Array(entry.snapshot.upcoming.dropFirst(start).prefix(pageSize))
+    }
+
     var body: some View {
-        Group {
-            switch family {
-            case .systemSmall:
-                small
-            case .systemLarge:
-                large
-            default:
-                medium
-            }
-        }
-        .vitheWidgetBackground()
-    }
-
-    private var small: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("QUẢN LÝ THẺ")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundColor(Color.white.opacity(0.70))
-                Spacer()
-                Text("\(entry.snapshot.totalCards) thẻ")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(Color.white.opacity(0.82))
-            }
-
-            Text("Tổng dư nợ")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.68))
-
-            Text(money(entry.snapshot.totalDebt))
-                .font(.system(size: 20, weight: .bold, design: .rounded))
-                .minimumScaleFactor(0.64)
-                .lineLimit(1)
-                .foregroundColor(.white)
-                .shadow(color: Color(red: 0.39, green: 0.97, blue: 0.86).opacity(0.32), radius: 7)
-
-            Spacer(minLength: 3)
-
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(Color(red: 0.30, green: 0.92, blue: 0.80))
-                    .frame(width: 6, height: 6)
-                Text(entry.snapshot.pendingCount == 0 ? "Không có thẻ cần đáo" : "\(entry.snapshot.pendingCount) thẻ cần thanh toán")
-                    .font(.system(size: 10, weight: .semibold))
-                    .lineLimit(1)
-                    .foregroundColor(Color.white.opacity(0.88))
-            }
-
-            if entry.snapshot.pendingCount > 0 {
-                Text("Còn phải đáo \(money(entry.snapshot.totalRemaining))")
-                    .font(.system(size: 10, weight: .medium))
-                    .minimumScaleFactor(0.75)
-                    .lineLimit(1)
-                    .foregroundColor(Color.white.opacity(0.67))
-            }
-        }
-        .padding(14)
-    }
-
-    private var medium: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -200,6 +146,11 @@ struct ViTheWidgetRootView: View {
                         .tracking(1.0)
                         .foregroundColor(Color.white.opacity(0.58))
                     Spacer()
+                    if entry.snapshot.pendingCount > 0 {
+                        Text("\(normalizedPage + 1)/\(pageCount)")
+                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .foregroundColor(Color.white.opacity(0.44))
+                    }
                     Text(entry.snapshot.pendingCount == 0 ? "✓" : "\(entry.snapshot.pendingCount)")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(Color(red: 0.55, green: 1.00, blue: 0.91))
@@ -216,15 +167,22 @@ struct ViTheWidgetRootView: View {
                             .lineLimit(2)
                     }
                     Spacer()
+                } else if pageCards.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Không còn thẻ ở trang này")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text("Vuốt lên / xuống trong ngăn xếp để quay lại.")
+                            .font(.system(size: 9))
+                            .foregroundColor(Color.white.opacity(0.50))
+                            .lineLimit(2)
+                    }
+                    Spacer()
                 } else {
-                    ForEach(mediumCards, id: \.self) { card in
+                    ForEach(pageCards, id: \.self) { card in
                         cardRow(card)
                     }
                     Spacer(minLength: 0)
-
-                    if entry.snapshot.upcoming.count > ViTheWidgetShared.mediumPageSize {
-                        mediumPager
-                    }
                 }
 
                 Text("Cập nhật \(entry.snapshot.updatedAt.formatted(date: .omitted, time: .shortened))")
@@ -234,199 +192,7 @@ struct ViTheWidgetRootView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
-    }
-
-    private var mediumPageCount: Int {
-        max(1, Int(ceil(Double(entry.snapshot.upcoming.count) / Double(ViTheWidgetShared.mediumPageSize))))
-    }
-
-    private var normalizedMediumPage: Int {
-        min(max(0, entry.mediumPage), mediumPageCount - 1)
-    }
-
-    private var mediumCards: [ViTheWidgetCard] {
-        let start = normalizedMediumPage * ViTheWidgetShared.mediumPageSize
-        return Array(entry.snapshot.upcoming.dropFirst(start).prefix(ViTheWidgetShared.mediumPageSize))
-    }
-
-    @ViewBuilder
-    private var mediumPager: some View {
-        if #available(iOSApplicationExtension 17.0, *) {
-            HStack(spacing: 6) {
-                Button(intent: ViTheWidgetPreviousPageIntent()) {
-                    Image(systemName: "chevron.up")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .frame(width: 20, height: 18)
-                }
-                .buttonStyle(.plain)
-                .disabled(normalizedMediumPage <= 0)
-
-                Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
-                    .foregroundColor(Color.white.opacity(0.55))
-                    .frame(minWidth: 24)
-
-                Button(intent: ViTheWidgetNextPageIntent()) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .frame(width: 20, height: 18)
-                }
-                .buttonStyle(.plain)
-                .disabled(normalizedMediumPage >= mediumPageCount - 1)
-            }
-            .foregroundColor(Color(red: 0.55, green: 1.00, blue: 0.91))
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        } else {
-            Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
-                .font(.system(size: 8, weight: .bold))
-                .foregroundColor(Color.white.opacity(0.45))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-    }
-
-    private var large: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("QUẢN LÝ THẺ")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .tracking(1.1)
-                        .foregroundColor(Color.white.opacity(0.72))
-                    Text("Tổng dư nợ")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.58))
-                    Text(money(entry.snapshot.totalDebt))
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.70)
-                        .lineLimit(1)
-                        .foregroundColor(.white)
-                }
-
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 5) {
-                    Text("CÒN PHẢI ĐÁO")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(1.0)
-                        .foregroundColor(Color.white.opacity(0.56))
-                    Text(entry.snapshot.pendingCount == 0 ? "—" : money(entry.snapshot.totalRemaining))
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .minimumScaleFactor(0.72)
-                        .lineLimit(1)
-                        .foregroundColor(Color(red: 0.53, green: 1.00, blue: 0.91))
-                    Text("\(entry.snapshot.pendingCount) thẻ")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(Color.white.opacity(0.56))
-                }
-            }
-
-            Rectangle()
-                .fill(Color.white.opacity(0.10))
-                .frame(height: 1)
-
-            HStack {
-                Text("CẦN THANH TOÁN")
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(1.1)
-                    .foregroundColor(Color.white.opacity(0.62))
-                Spacer()
-                Text("Theo hạn gần nhất")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.38))
-            }
-
-            if entry.snapshot.upcoming.isEmpty {
-                Spacer()
-                Text("Không có khoản cần thanh toán")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.white)
-                Spacer()
-            } else {
-                VStack(spacing: 6) {
-                    ForEach(Array(entry.snapshot.upcoming.prefix(8)), id: \.self) { card in
-                        largeCardRow(card)
-                    }
-                }
-                if entry.snapshot.upcoming.count > 8 {
-                    Text("+ \(entry.snapshot.upcoming.count - 8) thẻ khác · mở app để xem")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.48))
-                }
-            }
-
-            Spacer(minLength: 0)
-
-            Text("Cập nhật \(entry.snapshot.updatedAt.formatted(date: .omitted, time: .shortened))")
-                .font(.system(size: 8, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.36))
-        }
-        .padding(16)
-    }
-
-    @ViewBuilder
-    private func compactCardRow(_ card: ViTheWidgetCard) -> some View {
-        HStack(spacing: 7) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(card.bank)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                    Text("•••• \(card.last4)")
-                        .font(.system(size: 7.5, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.43))
-                        .lineLimit(1)
-                }
-                Text(card.dueText)
-                    .font(.system(size: 8, weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.60))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Text(money(card.amount))
-                .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                .foregroundColor(Color(red: 0.57, green: 1.00, blue: 0.91))
-                .minimumScaleFactor(0.68)
-                .lineLimit(1)
-        }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.white.opacity(0.07))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(Color.white.opacity(0.09), lineWidth: 0.6)
-                )
-        )
-    }
-
-    @ViewBuilder
-    private func largeCardRow(_ card: ViTheWidgetCard) -> some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(card.bank)
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                Text("•••• \(card.last4) · \(card.dueText)")
-                    .font(.system(size: 8.5, weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.56))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            Text(money(card.amount))
-                .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .foregroundColor(Color(red: 0.57, green: 1.00, blue: 0.91))
-                .minimumScaleFactor(0.72)
-                .lineLimit(1)
-        }
-        .padding(.vertical, 5)
-        .padding(.horizontal, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.white.opacity(0.065))
-        )
+        .vitheWidgetBackground()
     }
 
     @ViewBuilder
@@ -477,26 +243,32 @@ struct ViTheWidgetRootView: View {
     }
 }
 
-struct ViTheSummaryWidget: Widget {
-    let kind = "ViTheSummaryWidgetV4"
+struct ViThePaymentPageWidget: Widget {
+    let kind: String
+    let pageIndex: Int
+    let displayName: String
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: ViTheWidgetProvider()) { entry in
-            ViTheWidgetRootView(entry: entry)
+        StaticConfiguration(kind: kind, provider: ViTheStackProvider(pageIndex: pageIndex)) { entry in
+            ViTheStackPageView(entry: entry)
         }
-        .configurationDisplayName("Quản Lý Thẻ")
-        .description("Xem tổng dư nợ, số tiền còn phải đáo và các thẻ sắp đến hạn.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .configurationDisplayName(displayName)
+        .description("Trang \(pageIndex + 1) của danh sách thẻ cần thanh toán. Có thể xếp chồng nhiều trang để vuốt lên xuống.")
+        .supportedFamilies([.systemMedium])
     }
 }
 
 @main
 struct ViTheWidgetBundle: WidgetBundle {
     var body: some Widget {
-        ViTheSummaryWidget()
+        ViThePaymentPageWidget(kind: "ViThePaymentStackPage1", pageIndex: 0, displayName: "Quản Lý Thẻ · Trang 1")
+        ViThePaymentPageWidget(kind: "ViThePaymentStackPage2", pageIndex: 1, displayName: "Quản Lý Thẻ · Trang 2")
+        ViThePaymentPageWidget(kind: "ViThePaymentStackPage3", pageIndex: 2, displayName: "Quản Lý Thẻ · Trang 3")
+        ViThePaymentPageWidget(kind: "ViThePaymentStackPage4", pageIndex: 3, displayName: "Quản Lý Thẻ · Trang 4")
+        ViThePaymentPageWidget(kind: "ViThePaymentStackPage5", pageIndex: 4, displayName: "Quản Lý Thẻ · Trang 5")
+        ViThePaymentPageWidget(kind: "ViThePaymentStackPage6", pageIndex: 5, displayName: "Quản Lý Thẻ · Trang 6")
     }
 }
-
 
 private extension View {
     @ViewBuilder
