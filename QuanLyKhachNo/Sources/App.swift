@@ -73,7 +73,7 @@ struct RootView: View {
                     Spacer(); VStack(spacing: 14) { Image(systemName: "person.crop.rectangle.stack").font(.system(size: 46)).foregroundStyle(.teal); Text(store.db.customers.isEmpty ? "Bắt đầu từ khách hàng đầu tiên" : "Không có khách phù hợp").font(.headline); Text("Ảnh, vị trí, nội dung và lịch hẹn\nđược lưu cùng từng hồ sơ.").multilineTextAlignment(.center).foregroundStyle(.secondary).font(.subheadline); if store.db.customers.isEmpty { Button("＋ Thêm khách hàng") { add = true }.buttonStyle(.borderedProminent) } }; Spacer()
                 } else {
                     List { ForEach(filtered) { c in
-                        Button { path.append(c.id) } label: { CustomerRow(customer: c) }.buttonStyle(.plain).listRowInsets(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
+                        Button { path.append(c.id) } label: { CustomerRow(customer: c) }.accessibilityIdentifier("customer-" + c.code).buttonStyle(.plain).listRowInsets(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
                     } }.listStyle(.plain).scrollDismissesKeyboard(.interactively)
                 }
                 HStack {
@@ -81,7 +81,7 @@ struct RootView: View {
                     Spacer()
                     Menu { Button("Xuất danh sách đang lọc (\(filtered.count))") { export(filtered) }; Button("Xuất toàn bộ khách (\(store.db.customers.count))") { export(store.db.customers) } } label: { Label("Excel", systemImage: "tablecells") }
                     Spacer()
-                    Button { add = true } label: { Label("Thêm khách", systemImage: "plus.circle.fill") }.fontWeight(.semibold)
+                    Button { add = true } label: { Label("Thêm khách", systemImage: "plus.circle.fill") }.fontWeight(.semibold).accessibilityIdentifier("add-customer")
                 }.font(.subheadline).padding().background(.bar)
             }
             .navigationTitle("Quay lại").toolbar(.hidden, for: .navigationBar)

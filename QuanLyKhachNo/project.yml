@@ -32,10 +32,19 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+  QuanLyKhachNoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: QuanLyKhachNo
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   QuanLyKhachNo:
     build:
       targets:
         QuanLyKhachNo: all
     test:
-      targets: [QuanLyKhachNoTests]
+      targets: [QuanLyKhachNoTests, QuanLyKhachNoUITests]

@@ -16,7 +16,9 @@ import UserNotifications
     let photos: URL
     private var scheduleTask: Task<Void, Never>?
     init(root: URL? = nil) {
-        self.root = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KhachNo", isDirectory: true)
+        let testRoot: URL? = ProcessInfo.processInfo.arguments.contains("--uitest") ? FileManager.default.temporaryDirectory.appendingPathComponent("KhachNoUITest") : nil
+        self.root = root ?? testRoot ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("KhachNo", isDirectory: true)
+        if ProcessInfo.processInfo.arguments.contains("--reset") && testRoot != nil { try? FileManager.default.removeItem(at: self.root) }
         photos = self.root.appendingPathComponent("Photos", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)

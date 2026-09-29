@@ -28,7 +28,7 @@ struct CustomerDetail: View {
                             if !c.phone.isEmpty { Text(c.phone).textSelection(.enabled) }
                             if !c.address.isEmpty { Label(c.address, systemImage: "mappin.and.ellipse").font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled) }
                         }.padding(.vertical, 4)
-                        HStack { Button { visit = true } label: { Label("Ghi nhận", systemImage: "square.and.pencil") }; Spacer(); Button { appointment = true } label: { Label("Đặt hẹn", systemImage: "bell.badge") } }.buttonStyle(.borderless)
+                        HStack { Button { visit = true } label: { Label("Ghi nhận", systemImage: "square.and.pencil") }.accessibilityIdentifier("add-visit"); Spacer(); Button { appointment = true } label: { Label("Đặt hẹn", systemImage: "bell.badge") } }.buttonStyle(.borderless)
                     }
                     if !c.appointments.filter({ !$0.done }).isEmpty {
                         Section("Lịch hẹn đang theo dõi") { ForEach(c.appointments.filter { !$0.done }.sorted { $0.date < $1.date }) { a in
@@ -90,10 +90,10 @@ struct CustomerEditor: View {
     var valid: Bool { !customer.code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !customer.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var body: some View {
         NavigationStack { Form {
-            Section("Thông tin khách hàng") { TextField("Mã KH *", text: $customer.code).textInputAutocapitalization(.characters); TextField("Tên khách hàng *", text: $customer.name); TextField("Số điện thoại", text: $customer.phone).keyboardType(.phonePad); TextField("Địa chỉ hồ sơ", text: $customer.address, axis: .vertical).lineLimit(2...4) }
+            Section("Thông tin khách hàng") { TextField("Mã KH *", text: $customer.code).accessibilityIdentifier("customer-code").textInputAutocapitalization(.characters); TextField("Tên khách hàng *", text: $customer.name).accessibilityIdentifier("customer-name"); TextField("Số điện thoại", text: $customer.phone).keyboardType(.phonePad); TextField("Địa chỉ hồ sơ", text: $customer.address, axis: .vertical).lineLimit(2...4) }
             Section { Picker("Tình trạng", selection: $customer.status) { ForEach(CustomerStatus.allCases) { Text($0.rawValue).tag($0) } }; Toggle("Ưu tiên gặp", isOn: $customer.priority) }
         }.navigationTitle(isNew ? "Thêm khách hàng" : "Sửa khách hàng").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { exit = true } }; ToolbarItem(placement: .confirmationAction) { Button("Lưu") { save() }.disabled(!valid) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { exit = true } }; ToolbarItem(placement: .confirmationAction) { Button("Lưu") { save() }.accessibilityIdentifier("save-customer").disabled(!valid) } }
         }.interactiveDismissDisabled()
             .confirmationDialog("Lưu thông tin trước khi quay lại?", isPresented: $exit, titleVisibility: .visible) { Button("Lưu và quay lại") { save() }.disabled(!valid); Button("Bỏ thay đổi", role: .destructive) { dismiss() }; Button("Tiếp tục nhập", role: .cancel) {} }
             .alert("Chưa lưu được", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("Đóng", role: .cancel) {} } message: { Text(error ?? "") }
@@ -126,7 +126,7 @@ struct VisitEditor: View {
     let outcomes = ["Gặp khách", "Gặp người nhà", "Vắng nhà", "Sai địa chỉ", "Gọi điện", "Khác"]
     var body: some View {
         NavigationStack { Form {
-            Section("Nội dung thực tế") { Picker("Kết quả", selection: $outcome) { ForEach(outcomes, id: \.self) { Text($0) } }; TextField("Nhập nội dung làm việc…", text: $note, axis: .vertical).lineLimit(4...10) }
+            Section("Nội dung thực tế") { Picker("Kết quả", selection: $outcome) { ForEach(outcomes, id: \.self) { Text($0) } }; TextEditor(text: $note).frame(minHeight: 110).accessibilityIdentifier("visit-note") }
             Section("Vị trí của lần làm việc này") {
                 Button { location.locate() } label: { Label(location.loading ? "Đang định vị…" : location.point == nil ? "Lấy vị trí hiện tại" : "Lấy lại vị trí", systemImage: "location.fill") }.disabled(location.loading)
                 Text(location.message).font(.caption).foregroundStyle(.secondary)
@@ -139,7 +139,7 @@ struct VisitEditor: View {
             }
             Section { Toggle("Đặt lịch hẹn sau lần làm việc", isOn: $createAppointment); if createAppointment { AppointmentFields(value: $appointment) } }
         }.navigationTitle("Ghi nhận làm việc").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { exit = true } }; ToolbarItem(placement: .confirmationAction) { Button("Lưu") { save() }.disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loadingPhotos || (createAppointment && appointment.date <= Date())) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { exit = true } }; ToolbarItem(placement: .confirmationAction) { Button("Lưu") { save() }.accessibilityIdentifier("save-visit").disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loadingPhotos || (createAppointment && appointment.date <= Date())) } }
         }.interactiveDismissDisabled()
         .sheet(isPresented: $camera) { CameraPicker { image in append(image) } }
         .onChange(of: picks) { items in Task { loadingPhotos = true; defer { loadingPhotos = false }; for item in items { do { guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw AppError.message("Không đọc được ảnh đã chọn.") }; append(image) } catch { self.error = error.localizedDescription } }; picks = [] } }

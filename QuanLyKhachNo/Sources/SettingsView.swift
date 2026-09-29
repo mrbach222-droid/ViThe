@@ -105,6 +105,6 @@ struct AllLocationsView: View {
                 Map(coordinateRegion: $region, annotationItems: pins) { pin in MapAnnotation(coordinate: pin.coordinate) { Button { selected = pin } label: { Image(systemName: "mappin.circle.fill").font(.title).foregroundStyle(.teal).background(.white, in: Circle()) } } }
                 if let selected { VStack(alignment: .leading, spacing: 10) { Text(selected.name).font(.headline); Text(dateText(selected.date)).font(.caption).foregroundStyle(.secondary); HStack { Button("Xem lịch sử") { store.route = selected.customerID; dismiss() }; Spacer(); Button("Chỉ đường") { Maps.open(selected.point) } } }.padding() }
             }
-        }.navigationTitle("Địa điểm đã làm việc").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { dismiss() } } } .onAppear { if let first = pins.first { region.center = first.coordinate; selected = first } }
+        }.navigationTitle("Địa điểm đã làm việc").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { dismiss() } } } } .onAppear { if let first = pins.first { region.center = first.coordinate; selected = first } }
     }
 }
