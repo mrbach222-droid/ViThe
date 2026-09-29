@@ -13,11 +13,12 @@ struct ViTheWidgetProvider: TimelineProvider {
             snapshot: ViTheWidgetSnapshot(
                 updatedAt: Date(),
                 totalDebt: 1465868965,
-                totalRemaining: 105446755,
-                pendingCount: 2,
+                totalRemaining: 120446755,
+                pendingCount: 3,
                 totalCards: 12,
                 hideAmounts: false,
                 upcoming: [
+                    .init(bank: "ShinhanBank", last4: "9773", amount: 15000000, dueText: "Còn 6 ngày · hạn 05/10", dueIn: 6),
                     .init(bank: "CAKE Signature", last4: "6601", amount: 24957555, dueText: "Còn 16 ngày · hạn 15/10", dueIn: 16),
                     .init(bank: "ACB Signature", last4: "8658", amount: 80489200, dueText: "Còn 20 ngày · hạn 19/10", dueIn: 20)
                 ]
@@ -77,6 +78,8 @@ struct ViTheWidgetRootView: View {
             switch family {
             case .systemSmall:
                 small
+            case .systemLarge:
+                large
             default:
                 medium
             }
@@ -181,7 +184,7 @@ struct ViTheWidgetRootView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("CẦN THANH TOÁN & ĐÁO")
+                    Text("CẦN THANH TOÁN")
                         .font(.system(size: 9, weight: .bold))
                         .tracking(1.0)
                         .foregroundColor(Color.white.opacity(0.58))
@@ -216,6 +219,151 @@ struct ViTheWidgetRootView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
+    }
+
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("QUẢN LÝ THẺ")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .tracking(1.1)
+                        .foregroundColor(Color.white.opacity(0.72))
+                    Text("Tổng dư nợ")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.58))
+                    Text(money(entry.snapshot.totalDebt))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.70)
+                        .lineLimit(1)
+                        .foregroundColor(.white)
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text("CÒN PHẢI ĐÁO")
+                        .font(.system(size: 9, weight: .bold))
+                        .tracking(1.0)
+                        .foregroundColor(Color.white.opacity(0.56))
+                    Text(entry.snapshot.pendingCount == 0 ? "—" : money(entry.snapshot.totalRemaining))
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.72)
+                        .lineLimit(1)
+                        .foregroundColor(Color(red: 0.53, green: 1.00, blue: 0.91))
+                    Text("\(entry.snapshot.pendingCount) thẻ")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(Color.white.opacity(0.56))
+                }
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(height: 1)
+
+            HStack {
+                Text("CẦN THANH TOÁN")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundColor(Color.white.opacity(0.62))
+                Spacer()
+                Text("Theo hạn gần nhất")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.38))
+            }
+
+            if entry.snapshot.upcoming.isEmpty {
+                Spacer()
+                Text("Không có khoản cần thanh toán")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.white)
+                Spacer()
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(Array(entry.snapshot.upcoming.prefix(8).enumerated()), id: .offset) { _, card in
+                        largeCardRow(card)
+                    }
+                }
+                if entry.snapshot.upcoming.count > 8 {
+                    Text("+ \(entry.snapshot.upcoming.count - 8) thẻ khác · mở app để xem")
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.48))
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            Text("Cập nhật \(entry.snapshot.updatedAt.formatted(date: .omitted, time: .shortened))")
+                .font(.system(size: 8, weight: .medium))
+                .foregroundColor(Color.white.opacity(0.36))
+        }
+        .padding(16)
+    }
+
+    @ViewBuilder
+    private func compactCardRow(_ card: ViTheWidgetCard) -> some View {
+        HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Text(card.bank)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text("•••• \(card.last4)")
+                        .font(.system(size: 7.5, weight: .medium))
+                        .foregroundColor(Color.white.opacity(0.43))
+                        .lineLimit(1)
+                }
+                Text(card.dueText)
+                    .font(.system(size: 8, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.60))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(money(card.amount))
+                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                .foregroundColor(Color(red: 0.57, green: 1.00, blue: 0.91))
+                .minimumScaleFactor(0.68)
+                .lineLimit(1)
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.white.opacity(0.07))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(Color.white.opacity(0.09), lineWidth: 0.6)
+                )
+        )
+    }
+
+    @ViewBuilder
+    private func largeCardRow(_ card: ViTheWidgetCard) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(card.bank)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                Text("•••• \(card.last4) · \(card.dueText)")
+                    .font(.system(size: 8.5, weight: .medium))
+                    .foregroundColor(Color.white.opacity(0.56))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(money(card.amount))
+                .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                .foregroundColor(Color(red: 0.57, green: 1.00, blue: 0.91))
+                .minimumScaleFactor(0.72)
+                .lineLimit(1)
+        }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.white.opacity(0.065))
+        )
     }
 
     @ViewBuilder
@@ -267,7 +415,7 @@ struct ViTheWidgetRootView: View {
 }
 
 struct ViTheSummaryWidget: Widget {
-    let kind = "ViTheSummaryWidgetV2"
+    let kind = "ViTheSummaryWidgetV3"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: ViTheWidgetProvider()) { entry in
@@ -275,7 +423,7 @@ struct ViTheSummaryWidget: Widget {
         }
         .configurationDisplayName("Quản Lý Thẻ")
         .description("Xem tổng dư nợ, số tiền còn phải đáo và các thẻ sắp đến hạn.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
 
