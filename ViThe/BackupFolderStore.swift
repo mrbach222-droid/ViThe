@@ -53,14 +53,23 @@ final class BackupFolderStore {
             }
         }
 
-        let base = localMediaRoot()
-            .appendingPathComponent(safeId, isDirectory: true)
-        try fm.createDirectory(at: base, withIntermediateDirectories: true)
-        let url = base.appendingPathComponent(name)
-        try data.write(to: url, options: .atomic)
-        return ["ref": url.path, "storage": "local", "name": name]
+        return try saveMediaLocal(data, customerId: safeId, preferredName: name)
     }
 
+    func saveMediaLocal(_ data: Data, customerId: String, preferredName: String? = nil) throws -> [String: Any] {
+        let safeId = customerId.replacingOccurrences(of: "/", with: "_")
+        let fallbackName = "IMG_(Int(Date().timeIntervalSince1970))_(UUID().uuidString.prefix(6)).jpg"
+        let rawName = preferredName?.isEmpty == false ? preferredName! : fallbackName
+        let safeName = rawName.replacingOccurrences(of: "/", with: "_")
+        let base = localMediaRoot().appendingPathComponent(safeId, isDirectory: true)
+        try fm.createDirectory(at: base, withIntermediateDirectories: true)
+        var url = base.appendingPathComponent(safeName)
+        if fm.fileExists(atPath: url.path) {
+            url = base.appendingPathComponent("(UUID().uuidString.prefix(6))_(safeName)")
+        }
+        try data.write(to: url, options: .atomic)
+        return ["ref": url.path, "storage": "local", "name": url.lastPathComponent]
+    }
 
     func loadMedia(ref: String, storage: String) throws -> Data {
         if storage == "drive" {
