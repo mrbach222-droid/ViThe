@@ -4,6 +4,7 @@ import UserNotifications
 
 final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
     private let ambientView = PremiumAmbientView()
+    private let startupCover = StartupCoverView()
     private var webView: WKWebView!
     private var lightStatusBar = false
     private var activeTheme = "glass"
@@ -14,7 +15,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .clear
+        view.backgroundColor = UIColor(red: 237.0/255.0, green: 247.0/255.0, blue: 244.0/255.0, alpha: 1.0)
 
         ambientView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(ambientView)
@@ -63,6 +64,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         ])
         webView = web
 
+        startupCover.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(startupCover)
+        NSLayoutConstraint.activate([
+            startupCover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            startupCover.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            startupCover.topAnchor.constraint(equalTo: view.topAnchor),
+            startupCover.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+        ])
+
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") else {
             showError("Không tìm thấy web/index.html trong ứng dụng.")
             return
@@ -77,8 +87,34 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.evaluateJavaScript("document.body && document.body.dataset ? (document.body.dataset.theme || 'glass') : 'glass'") { [weak self] value, _ in
-            guard let self, let theme = value as? String else { return }
-            self.applyNativeTheme(theme, animated: false)
+            guard let self else { return }
+            if let theme = value as? String {
+                self.applyNativeTheme(theme, animated: false)
+            }
+            self.revealStartupCover()
+        }
+    }
+
+    private func revealStartupCover() {
+        guard startupCover.superview != nil else { return }
+        webView.setNeedsLayout()
+        webView.layoutIfNeeded()
+
+        // Two main-runloop turns let WKWebView commit its first fully painted splash frame.
+        // We then crossfade only 120 ms, preventing a white/native-background flash.
+        DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.startupCover.superview != nil else { return }
+                UIView.animate(
+                    withDuration: 0.12,
+                    delay: 0,
+                    options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]
+                ) {
+                    self.startupCover.alpha = 0
+                } completion: { _ in
+                    self.startupCover.removeFromSuperview()
+                }
+            }
         }
     }
 
