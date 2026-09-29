@@ -10,6 +10,7 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGNING_ALLOWED: NO
     CODE_SIGNING_REQUIRED: NO
+
 targets:
   ViThe:
     type: application
@@ -17,6 +18,7 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: ViThe
+      - path: Shared
       - path: web
         type: folder
         buildPhase: resources
@@ -25,6 +27,27 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe.personal
         PRODUCT_NAME: ViThe
         INFOPLIST_FILE: ViThe/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ViThe/ViThe.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    dependencies:
+      - target: ViTheWidget
+        embed: true
     scheme:
       gatherCoverageData: false
+
+  ViTheWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: ViTheWidget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe.personal.widget
+        PRODUCT_NAME: ViTheWidget
+        INFOPLIST_FILE: ViTheWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: ViTheWidget/ViTheWidget.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
