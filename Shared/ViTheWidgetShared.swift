@@ -30,7 +30,7 @@ struct ViTheWidgetSnapshot: Codable, Hashable {
 }
 
 enum ViTheWidgetShared {
-    static let appGroup = "group.vn.ngocbach.vithe.personal"
+    static let appGroup = "group.sadas.tarikuzunn.com"
     static let snapshotKey = "widget.snapshot.v1"
 
     static func read() -> ViTheWidgetSnapshot {
