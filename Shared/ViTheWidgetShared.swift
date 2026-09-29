@@ -31,7 +31,7 @@ struct ViTheWidgetSnapshot: Codable, Hashable {
 
 enum ViTheWidgetShared {
     static let appGroup = "group.sadas.tarikuzunn.com"
-    static let snapshotKey = "widget.snapshot.v1"
+    static let snapshotKey = "widget.snapshot.v2"
 
     static func read() -> ViTheWidgetSnapshot {
         guard let defaults = UserDefaults(suiteName: appGroup),
@@ -48,7 +48,7 @@ enum ViTheWidgetShared {
               let data = try? JSONEncoder().encode(snapshot) else { return }
         defaults.set(data, forKey: snapshotKey)
         defaults.synchronize()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidget")
+        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV2")
     }
 
     private static func makeSnapshot(from object: [String: Any], now: Date = Date()) -> ViTheWidgetSnapshot {
