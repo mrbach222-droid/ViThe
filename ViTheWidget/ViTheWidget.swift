@@ -5,6 +5,7 @@ import SwiftUI
 struct ViTheWidgetEntry: TimelineEntry {
     let date: Date
     let snapshot: ViTheWidgetSnapshot
+    let mediumPage: Int
 }
 
 struct ViTheWidgetProvider: TimelineProvider {
@@ -23,16 +24,25 @@ struct ViTheWidgetProvider: TimelineProvider {
                     .init(bank: "CAKE Signature", last4: "6601", amount: 24957555, dueText: "Còn 16 ngày · hạn 15/10", dueIn: 16),
                     .init(bank: "ACB Signature", last4: "8658", amount: 80489200, dueText: "Còn 20 ngày · hạn 19/10", dueIn: 20)
                 ]
-            )
+            ),
+            mediumPage: 0
         )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ViTheWidgetEntry) -> Void) {
-        completion(.init(date: Date(), snapshot: ViTheWidgetShared.read()))
+        completion(.init(
+            date: Date(),
+            snapshot: ViTheWidgetShared.read(),
+            mediumPage: ViTheWidgetShared.readMediumPage()
+        ))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ViTheWidgetEntry>) -> Void) {
-        let entry = ViTheWidgetEntry(date: Date(), snapshot: ViTheWidgetShared.read())
+        let entry = ViTheWidgetEntry(
+            date: Date(),
+            snapshot: ViTheWidgetShared.read(),
+            mediumPage: ViTheWidgetShared.readMediumPage()
+        )
         let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
         completion(Timeline(entries: [entry], policy: .after(next)))
     }
@@ -207,10 +217,14 @@ struct ViTheWidgetRootView: View {
                     }
                     Spacer()
                 } else {
-                    ForEach(Array(entry.snapshot.upcoming.prefix(3)), id: \.self) { card in
-                        compactCardRow(card)
+                    ForEach(mediumCards, id: \.self) { card in
+                        cardRow(card)
                     }
                     Spacer(minLength: 0)
+
+                    if entry.snapshot.upcoming.count > ViTheWidgetShared.mediumPageSize {
+                        mediumPager
+                    }
                 }
 
                 Text("Cập nhật \(entry.snapshot.updatedAt.formatted(date: .omitted, time: .shortened))")
@@ -220,6 +234,54 @@ struct ViTheWidgetRootView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
+    }
+
+    private var mediumPageCount: Int {
+        max(1, Int(ceil(Double(entry.snapshot.upcoming.count) / Double(ViTheWidgetShared.mediumPageSize))))
+    }
+
+    private var normalizedMediumPage: Int {
+        min(max(0, entry.mediumPage), mediumPageCount - 1)
+    }
+
+    private var mediumCards: [ViTheWidgetCard] {
+        let start = normalizedMediumPage * ViTheWidgetShared.mediumPageSize
+        return Array(entry.snapshot.upcoming.dropFirst(start).prefix(ViTheWidgetShared.mediumPageSize))
+    }
+
+    @ViewBuilder
+    private var mediumPager: some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            HStack(spacing: 6) {
+                Button(intent: ViTheWidgetPreviousPageIntent()) {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .frame(width: 20, height: 18)
+                }
+                .buttonStyle(.plain)
+                .disabled(normalizedMediumPage <= 0)
+
+                Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
+                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                    .foregroundColor(Color.white.opacity(0.55))
+                    .frame(minWidth: 24)
+
+                Button(intent: ViTheWidgetNextPageIntent()) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .frame(width: 20, height: 18)
+                }
+                .buttonStyle(.plain)
+                .disabled(normalizedMediumPage >= mediumPageCount - 1)
+            }
+            .foregroundColor(Color(red: 0.55, green: 1.00, blue: 0.91))
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        } else {
+            Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundColor(Color.white.opacity(0.45))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 
     private var large: some View {
@@ -416,7 +478,7 @@ struct ViTheWidgetRootView: View {
 }
 
 struct ViTheSummaryWidget: Widget {
-    let kind = "ViTheSummaryWidgetV3"
+    let kind = "ViTheSummaryWidgetV4"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: ViTheWidgetProvider()) { entry in
