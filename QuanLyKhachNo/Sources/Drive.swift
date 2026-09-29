@@ -158,6 +158,8 @@ private struct OAuthToken: Decodable { var access_token: String; var refresh_tok
             var db = store.db
             for ci in db.customers.indices { for vi in db.customers[ci].visits.indices { for pi in db.customers[ci].visits[vi].photos.indices {
                 var p = db.customers[ci].visits[vi].photos[pi]
+                if let remote = p.remoteID, !files.contains(where: { $0.id == remote }) { p.remoteID = nil }
+                if let remote = p.thumbnailRemoteID, !files.contains(where: { $0.id == remote }) { p.thumbnailRemoteID = nil }
                 if p.remoteID == nil {
                     let url = store.photos.appendingPathComponent(p.filename)
                     guard FileManager.default.fileExists(atPath: url.path) else { throw AppError.message("Thiếu ảnh chưa sao lưu: \(p.filename).") }

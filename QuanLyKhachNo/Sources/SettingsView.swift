@@ -50,7 +50,11 @@ struct SettingsView: View {
             }
             Section("Dung lượng & sao lưu") {
                 Text("Ảnh trên máy: \(ByteCountFormatter.string(fromByteCount: store.cacheBytes(), countStyle: .file))")
-                Button("Dọn ảnh lớn đã đồng bộ") { store.trimCache(limit: 0); message = "Đã dọn các ảnh lớn đủ điều kiện. Ảnh thu nhỏ và ảnh chưa đồng bộ được giữ lại." }
+                Button("Dọn ảnh lớn đã đồng bộ") { Task {
+                    guard drive.connected else { message = "Cần kết nối Drive để xác minh bản sao trước khi dọn ảnh."; return }
+                    await drive.sync(store)
+                    if drive.status == "Đã đồng bộ ✓" { store.trimCache(limit: 0); message = "Đã dọn ảnh lớn đã xác minh trên Drive. Ảnh thu nhỏ được giữ lại." }
+                } }
                 Text("Bộ nhớ ảnh tạm tự giữ khoảng 500 MB; ảnh chưa đồng bộ luôn được giữ, nên có thể vượt giới hạn.").font(.caption).foregroundStyle(.secondary)
                 Button("Xuất sao lưu đầy đủ (.zip)") { Task { await backup() } }
                 Button("Khôi phục từ bản sao lưu") { importing = true }
