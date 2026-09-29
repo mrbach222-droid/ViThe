@@ -75,7 +75,10 @@ enum ExcelExport {
 }
 @MainActor enum Backup {
     static func export(_ store: Store, drive: DriveSync) async throws -> Data {
+        let refs = store.db.customers.flatMap(\.visits).flatMap(\.photos)
+        guard refs.count < 15000 else { throw AppError.message("Tập ảnh quá lớn cho sao lưu một tệp. Hãy dùng đồng bộ Drive.") }
         var files: [(String, Data)] = [("database.json", try JSONEncoder().encode(store.db))]
+        var totalBytes = files[0].1.count
         for p in store.db.customers.flatMap(\.visits).flatMap(\.photos) {
             for (name, remote) in [(p.filename, p.remoteID), (p.thumbname, p.thumbnailRemoteID)] {
                 let url = store.photos.appendingPathComponent(name)
@@ -83,12 +86,15 @@ enum ExcelExport {
                 if FileManager.default.fileExists(atPath: url.path) { data = try Data(contentsOf: url) }
                 else if let remote { data = try await drive.download(remote) }
                 else { throw AppError.message("Thiếu ảnh \(name). Chưa thể xuất bản sao lưu đầy đủ.") }
+                totalBytes += data.count
+                guard totalBytes < 200 * 1024 * 1024 else { throw AppError.message("Ảnh vượt 200 MB cho một bản sao lưu trên máy. Hãy dùng đồng bộ Drive để tránh quá tải bộ nhớ.") }
                 files.append(("Photos/" + name, data))
             }
         }
         return StoredZIP.make(files)
     }
     static func restore(_ data: Data, store: Store) throws {
+        guard data.count < 220 * 1024 * 1024 else { throw AppError.message("Bản sao lưu quá lớn để mở an toàn trên máy.") }
         let files = try StoredZIP.read(data)
         guard let json = files["database.json"] else { throw AppError.message("Không có dữ liệu hồ sơ trong bản sao lưu.") }
         let db = try JSONDecoder().decode(Database.self, from: json)

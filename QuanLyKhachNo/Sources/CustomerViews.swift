@@ -14,6 +14,7 @@ struct CustomerDetail: View {
     @State private var completionNote = ""
     @State private var paidAmount = ""
     @State private var cancelAppointment: Appointment?
+    @State private var sharedVisit: Visit?
     @Environment(\.dismiss) private var dismiss
     var customer: Customer? { store.customer(id) }
     var body: some View {
@@ -50,6 +51,7 @@ struct CustomerDetail: View {
                                 if !v.note.isEmpty { Text(v.note).font(.body).textSelection(.enabled) }
                                 if !v.photos.isEmpty { ScrollView(.horizontal, showsIndicators: false) { HStack { ForEach(v.photos) { p in Button { selectedPhoto = p } label: { Group { if let image = store.image(p) { Image(uiImage: image).resizable().scaledToFill() } else { Image(systemName: "photo").resizable().scaledToFit().padding(30).foregroundStyle(.secondary) } }.frame(width: 108, height: 108).clipped().clipShape(RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain) } } } }
                                 if let p = v.location { LocationCard(point: p) }
+                                Button { sharedVisit = v } label: { Label("Chia sẻ báo cáo", systemImage: "square.and.arrow.up") }.font(.caption).buttonStyle(.borderless)
                             }.padding(.vertical, 8)
                         }
                     }
@@ -62,6 +64,9 @@ struct CustomerDetail: View {
         .sheet(isPresented: $visit) { VisitEditor(customerID: id) }
         .sheet(isPresented: $appointment) { AppointmentEditor(customerID: id, value: Appointment(), isNew: true) }
         .sheet(item: $editAppointment) { AppointmentEditor(customerID: id, value: $0, isNew: false) }
+        .sheet(item: $sharedVisit) { v in
+            ShareSheet(items: reportItems(v))
+        }
         .sheet(item: $selectedPhoto) { PhotoViewer(photo: $0) }
         .sheet(item: $completing) { a in
             NavigationStack { Form {
@@ -70,6 +75,12 @@ struct CustomerDetail: View {
             }.navigationTitle("Hoàn tất lịch hẹn").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { completing = nil } } } }.interactiveDismissDisabled()
         }
         .confirmationDialog("Hủy lịch hẹn này?", isPresented: Binding(get: { cancelAppointment != nil }, set: { if !$0 { cancelAppointment = nil } }), titleVisibility: .visible) { Button("Hủy lịch hẹn", role: .destructive) { if let a = cancelAppointment, var c = customer, let i = c.appointments.firstIndex(where: { $0.id == a.id }) { c.appointments[i].done = true; c.appointments[i].updatedAt = Date(); c.visits.append(Visit(outcome: "Hủy lịch hẹn", note: "\(a.kind.rawValue) • \(dateText(a.date))", location: nil)); _ = store.save(c) }; cancelAppointment = nil }; Button("Quay lại", role: .cancel) { cancelAppointment = nil } }
+    }
+    func reportItems(_ v: Visit) -> [Any] {
+        guard let c = customer else { return [] }
+        var text = "\(c.code) • \(c.name)\n\(c.address)\n\(dateText(v.date))\n\(v.outcome)\n\(v.note)"
+        if let p = v.location { text += "\nhttps://www.google.com/maps/search/?api=1&query=\(p.latitude),\(p.longitude)" }
+        return [text] + v.photos.compactMap { store.image($0, full: true) ?? store.image($0) }.map { $0 as Any }
     }
     func complete(_ a: Appointment) {
         guard var c = customer, let i = c.appointments.firstIndex(where: { $0.id == a.id }) else { return }
