@@ -9,8 +9,8 @@
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>ViTheWidget</string>
   <key>CFBundlePackageType</key><string>XPC!</string>
-  <key>CFBundleShortVersionString</key><string>1.73.4</string>
-  <key>CFBundleVersion</key><string>1734</string>
+  <key>CFBundleShortVersionString</key><string>1.73.5</string>
+  <key>CFBundleVersion</key><string>1735</string>
   <key>NSExtension</key>
   <dict>
     <key>NSExtensionPointIdentifier</key>
