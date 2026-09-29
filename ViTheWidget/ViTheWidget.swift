@@ -146,7 +146,7 @@ struct ViTheWidgetRootView: View {
     }
 
     private var medium: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             // Left summary stays visually fixed while only the right payment panel changes page.
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
@@ -188,20 +188,22 @@ struct ViTheWidgetRootView: View {
                     .lineLimit(1)
                     .foregroundColor(Color(red: 0.53, green: 1.00, blue: 0.91))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: 128, alignment: .leading)
 
             Rectangle()
                 .fill(Color.white.opacity(0.11))
                 .frame(width: 1)
 
-            HStack(alignment: .center, spacing: 5) {
+            HStack(alignment: .center, spacing: 4) {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Text("CẦN THANH TOÁN")
                             .font(.system(size: 9, weight: .bold))
-                            .tracking(0.85)
+                            .tracking(0.45)
                             .foregroundColor(Color.white.opacity(0.58))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                            .layoutPriority(2)
                         Spacer(minLength: 3)
                         Text(entry.snapshot.pendingCount == 0 ? "✓" : "\(entry.snapshot.pendingCount)")
                             .font(.system(size: 10, weight: .bold))
@@ -250,7 +252,9 @@ struct ViTheWidgetRootView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .padding(14)
+        .padding(.vertical, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
     }
 
     private var mediumPageCount: Int {
@@ -273,7 +277,7 @@ struct ViTheWidgetRootView: View {
                 Button(intent: ViTheWidgetPreviousPageIntent()) {
                     Image(systemName: "chevron.up")
                         .font(.system(size: 9, weight: .bold))
-                        .frame(width: 24, height: 28)
+                        .frame(width: 22, height: 28)
                         .background(
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(Color.white.opacity(normalizedMediumPage > 0 ? 0.09 : 0.035))
@@ -290,7 +294,7 @@ struct ViTheWidgetRootView: View {
                 Button(intent: ViTheWidgetNextPageIntent()) {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 9, weight: .bold))
-                        .frame(width: 24, height: 28)
+                        .frame(width: 22, height: 28)
                         .background(
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(Color.white.opacity(normalizedMediumPage < mediumPageCount - 1 ? 0.09 : 0.035))
@@ -301,7 +305,7 @@ struct ViTheWidgetRootView: View {
                 .opacity(normalizedMediumPage < mediumPageCount - 1 ? 1 : 0.35)
             }
             .foregroundColor(Color(red: 0.55, green: 1.00, blue: 0.91))
-            .frame(width: 26)
+            .frame(width: 22)
         } else {
             VStack(spacing: 4) {
                 Image(systemName: "chevron.up")
@@ -453,7 +457,7 @@ struct ViTheWidgetRootView: View {
                 .lineLimit(1)
         }
         .padding(.vertical, 5)
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 7)
         .background(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(Color.white.opacity(0.065))
@@ -465,25 +469,30 @@ struct ViTheWidgetRootView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
                 Text(card.bank)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 10.5, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                    .layoutPriority(2)
                 Text("•••• \(card.last4)")
-                    .font(.system(size: 8, weight: .medium))
+                    .font(.system(size: 7.5, weight: .medium))
                     .foregroundColor(Color.white.opacity(0.45))
                     .lineLimit(1)
+                    .layoutPriority(1)
             }
             HStack {
                 Text(card.dueText)
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.system(size: 8.2, weight: .medium))
                     .foregroundColor(Color.white.opacity(0.63))
                     .lineLimit(1)
-                Spacer()
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 5)
                 Text(money(card.amount))
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .font(.system(size: 8.7, weight: .bold, design: .rounded))
                     .foregroundColor(Color(red: 0.57, green: 1.00, blue: 0.91))
-                    .minimumScaleFactor(0.70)
+                    .minimumScaleFactor(0.74)
                     .lineLimit(1)
+                    .layoutPriority(3)
             }
         }
         .padding(.vertical, 6)
