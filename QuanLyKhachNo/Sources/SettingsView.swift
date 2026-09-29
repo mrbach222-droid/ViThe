@@ -62,6 +62,7 @@ struct SettingsView: View {
                 }))
             }
         }.navigationTitle("Cài đặt").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Quay lại") { if reminders != store.db.reminders { exit = true } else { dismiss() } } } }
+        }
         .disabled(working || drive.busy)
         .overlay { if working || drive.busy { ProgressView(working ? "Đang xử lý bản sao lưu…" : drive.status).padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) } }
         .interactiveDismissDisabled()

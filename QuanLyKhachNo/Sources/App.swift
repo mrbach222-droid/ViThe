@@ -20,7 +20,7 @@ import LocalAuthentication
                 }
                 .onChange(of: scenePhase) { phase in
                     if phase == .background && faceLock { store.isLocked = true }
-                    if phase == .active { store.reschedule(); if store.isLocked { unlock() } }
+                    if phase == .active { store.reschedule(); if store.isLocked { unlock() }; if drive.connected { Task { await drive.sync(store) } } }
                 }
         }
     }

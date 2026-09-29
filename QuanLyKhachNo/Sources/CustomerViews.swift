@@ -152,7 +152,7 @@ struct VisitEditor: View {
         guard var c = store.customer(customerID) else { return }
         c.visits.append(Visit(outcome: outcome, note: note.trimmingCharacters(in: .whitespacesAndNewlines), location: location.point, photos: photos))
         if createAppointment { c.appointments.append(appointment); if appointment.kind == .payment { c.status = .promise } }
-        if store.save(c) { saved = true; dismiss() } else { error = store.error; store.error = nil }
+        if store.save(c) { saved = true; if createAppointment { Task { await store.requestNotifications() } }; dismiss() } else { error = store.error; store.error = nil }
     }
 }
 struct AppointmentFields: View {
@@ -183,7 +183,7 @@ struct AppointmentEditor: View {
         if let i = c.appointments.firstIndex(where: { $0.id == value.id }) { c.appointments[i] = value } else { c.appointments.append(value) }
         if value.kind == .payment { c.status = .promise }
         c.visits.append(Visit(outcome: isNew ? "Đặt lịch hẹn" : "Dời / sửa lịch hẹn", note: "\(value.kind.rawValue) • \(dateText(value.date))\(value.amount > 0 ? " • " + moneyText(value.amount) : "")\n\(value.note)", location: nil))
-        if store.save(c) { dismiss() } else { error = store.error; store.error = nil }
+        if store.save(c) { Task { await store.requestNotifications() }; dismiss() } else { error = store.error; store.error = nil }
     }
 }
 struct PhotoViewer: View {

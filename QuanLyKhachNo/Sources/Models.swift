@@ -90,7 +90,18 @@ enum Logic {
             guard let old = result[incoming.id] else { result[incoming.id] = incoming; continue }
             var c = incoming.updatedAt > old.updatedAt ? incoming : old
             var visits = Dictionary(uniqueKeysWithValues: old.visits.map { ($0.id, $0) })
-            for v in incoming.visits { if visits[v.id] == nil || v.updatedAt > visits[v.id]!.updatedAt { visits[v.id] = v } }
+            for v in incoming.visits {
+                if let previous = visits[v.id] {
+                    var winner = v.updatedAt > previous.updatedAt ? v : previous
+                    let others = winner.updatedAt == v.updatedAt ? previous.photos : v.photos
+                    winner.photos = winner.photos.map { photo in
+                        var p = photo
+                        if let other = others.first(where: { $0.id == p.id }) { p.remoteID = p.remoteID ?? other.remoteID; p.thumbnailRemoteID = p.thumbnailRemoteID ?? other.thumbnailRemoteID }
+                        return p
+                    }
+                    visits[v.id] = winner
+                } else { visits[v.id] = v }
+            }
             var appointments = Dictionary(uniqueKeysWithValues: old.appointments.map { ($0.id, $0) })
             for v in incoming.appointments { if appointments[v.id] == nil || v.updatedAt > appointments[v.id]!.updatedAt { appointments[v.id] = v } }
             c.visits = Array(visits.values).sorted { $0.date > $1.date }; c.appointments = Array(appointments.values)

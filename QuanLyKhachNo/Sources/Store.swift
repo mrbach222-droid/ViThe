@@ -79,9 +79,9 @@ import UserNotifications
             do { if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url); bytes -= size } } catch { self.error = "Không dọn được ảnh tạm: \(error.localizedDescription)" }
         }
     }
-    func reschedule() { scheduleTask?.cancel(); scheduleTask = Task { await scheduleNotifications() } }
+    func reschedule() { let previous = scheduleTask; previous?.cancel(); scheduleTask = Task { await previous?.value; guard !Task.isCancelled else { return }; await scheduleNotifications() } }
     func requestNotifications() async {
-        do { _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]); await scheduleNotifications() }
+        do { _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]); reschedule(); await scheduleTask?.value }
         catch { self.error = error.localizedDescription }
     }
     func scheduleNotifications() async {
