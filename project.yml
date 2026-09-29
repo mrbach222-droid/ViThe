@@ -44,7 +44,7 @@ targets:
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe.personal.widget
+        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.vithe.personal.widget2
         PRODUCT_NAME: ViTheWidget
         INFOPLIST_FILE: ViTheWidget/Info.plist
         CODE_SIGN_ENTITLEMENTS: ViTheWidget/ViTheWidget.entitlements
