@@ -51,8 +51,9 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         web.backgroundColor = appBackground
         web.underPageBackgroundColor = appBackground
         web.scrollView.backgroundColor = appBackground
-        web.scrollView.bounces = true
-        web.scrollView.alwaysBounceVertical = true
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.bounces = false
+        web.scrollView.alwaysBounceVertical = false
         web.scrollView.alwaysBounceHorizontal = false
         web.scrollView.isDirectionalLockEnabled = true
         web.scrollView.keyboardDismissMode = .interactive
