@@ -88,7 +88,7 @@ final class StateStore {
     }
 
     private static func csvEscape(_ value: String) -> String {
-        let escaped = value.replacingOccurrences(of: """, with: """")
+        let escaped = value.replacingOccurrences(of: "\\\"", with: "\\\"\\\"")
         return ""\(escaped)""
     }
 }
