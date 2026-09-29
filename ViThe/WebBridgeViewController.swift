@@ -4,9 +4,15 @@ import UserNotifications
 import UniformTypeIdentifiers
 
 final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, UIDocumentPickerDelegate {
+    private enum PickerPurpose {
+        case folder
+        case exportBackup
+    }
+
     private let ambientView = PremiumAmbientView()
     private var webView: WKWebView!
     private var pickerReplyID: String?
+    private var pickerPurpose: PickerPurpose?
     private var pendingCustomerID: String?
     private var lightStatusBar = false
 
@@ -56,6 +62,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             web.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         webView = web
+        LocationService.shared.warmUp()
 
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") else {
             showError("Không tìm thấy giao diện Quản Lý Khách Nợ.")
@@ -158,6 +165,10 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             UIApplication.shared.open(url)
             reply(id: id, data: ["opened": true])
 
+        case "warmLocation":
+            LocationService.shared.warmUp()
+            reply(id: id, data: ["warming": true])
+
         case "getCurrentLocation":
             LocationService.shared.request { result in
                 switch result {
@@ -189,6 +200,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
         case "chooseBackupFolder":
             pickerReplyID = id
+            pickerPurpose = .folder
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
             picker.delegate = self
             picker.allowsMultipleSelection = false
@@ -216,6 +228,36 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                 reply(id: id, data: result)
             } catch { reply(id: id, error: error.localizedDescription) }
 
+
+        case "loadMedia":
+            guard let dict = data as? [String: Any],
+                  let ref = dict["ref"] as? String else {
+                reply(id: id, error: "Thiếu đường dẫn ảnh."); return
+            }
+            let storage = dict["storage"] as? String ?? "local"
+            do {
+                let bytes = try BackupFolderStore.shared.loadMedia(ref: ref, storage: storage)
+                let dataURL = "data:image/jpeg;base64," + bytes.base64EncodedString()
+                reply(id: id, data: ["dataUrl": dataURL])
+            } catch {
+                reply(id: id, error: error.localizedDescription)
+            }
+
+
+        case "exportDriveBackup":
+            do {
+                let state = try StateStore.shared.loadObject()
+                let url = try StateStore.shared.exportJSON(state)
+                pickerReplyID = id
+                pickerPurpose = .exportBackup
+                let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+                picker.delegate = self
+                picker.allowsMultipleSelection = false
+                present(picker, animated: true)
+            } catch {
+                reply(id: id, error: error.localizedDescription)
+            }
+
         case "exportCSV":
             do {
                 let state = try StateStore.shared.loadObject()
@@ -239,19 +281,35 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let id = pickerReplyID else { return }
+        let purpose = pickerPurpose
         pickerReplyID = nil
+        pickerPurpose = nil
+
         guard let url = urls.first else {
-            reply(id: id, error: "Chưa chọn thư mục."); return
+            reply(id: id, data: ["cancelled": true]); return
         }
-        do {
-            try BackupFolderStore.shared.setFolder(url)
-            reply(id: id, data: ["configured": true, "name": url.lastPathComponent])
-        } catch { reply(id: id, error: error.localizedDescription) }
+
+        switch purpose {
+        case .folder:
+            do {
+                try BackupFolderStore.shared.setFolder(url)
+                reply(id: id, data: ["configured": true, "name": url.lastPathComponent])
+            } catch {
+                reply(id: id, error: error.localizedDescription)
+            }
+
+        case .exportBackup:
+            reply(id: id, data: ["saved": true, "name": url.lastPathComponent])
+
+        case .none:
+            reply(id: id, data: ["saved": true, "name": url.lastPathComponent])
+        }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
         guard let id = pickerReplyID else { return }
         pickerReplyID = nil
+        pickerPurpose = nil
         reply(id: id, data: ["cancelled": true])
     }
 
