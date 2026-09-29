@@ -146,7 +146,8 @@ struct ViTheWidgetRootView: View {
     }
 
     private var medium: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
+            // Left summary stays visually fixed while only the right payment panel changes page.
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
@@ -193,45 +194,61 @@ struct ViTheWidgetRootView: View {
                 .fill(Color.white.opacity(0.11))
                 .frame(width: 1)
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("CẦN THANH TOÁN")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(1.0)
-                        .foregroundColor(Color.white.opacity(0.58))
-                    Spacer()
-                    Text(entry.snapshot.pendingCount == 0 ? "✓" : "\(entry.snapshot.pendingCount)")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(Color(red: 0.55, green: 1.00, blue: 0.91))
+            HStack(alignment: .center, spacing: 5) {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("CẦN THANH TOÁN")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(0.85)
+                            .foregroundColor(Color.white.opacity(0.58))
+                            .lineLimit(1)
+                        Spacer(minLength: 3)
+                        Text(entry.snapshot.pendingCount == 0 ? "✓" : "\(entry.snapshot.pendingCount)")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(Color(red: 0.55, green: 1.00, blue: 0.91))
+                    }
+
+                    if entry.snapshot.upcoming.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Không có khoản cần thanh toán")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white)
+                            Text("Widget sẽ tự cập nhật khi bạn chỉnh dữ liệu trong app.")
+                                .font(.system(size: 8.5, weight: .regular))
+                                .foregroundColor(Color.white.opacity(0.54))
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                    } else {
+                        VStack(spacing: 6) {
+                            ForEach(mediumCards, id: \.self) { card in
+                                cardRow(card)
+                            }
+                        }
+                        .id(normalizedMediumPage)
+
+                        Spacer(minLength: 0)
+                    }
+
+                    HStack {
+                        Text("Cập nhật \(entry.snapshot.updatedAt.formatted(date: .omitted, time: .shortened))")
+                            .font(.system(size: 8, weight: .medium))
+                            .foregroundColor(Color.white.opacity(0.36))
+                        Spacer()
+                        if mediumPageCount > 1 {
+                            Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
+                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                .foregroundColor(Color.white.opacity(0.44))
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                if entry.snapshot.upcoming.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Không có khoản cần thanh toán")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white)
-                        Text("Widget sẽ tự cập nhật khi bạn chỉnh dữ liệu trong app.")
-                            .font(.system(size: 9, weight: .regular))
-                            .foregroundColor(Color.white.opacity(0.54))
-                            .lineLimit(2)
-                    }
-                    Spacer()
-                } else {
-                    ForEach(mediumCards, id: \.self) { card in
-                        cardRow(card)
-                    }
-                    Spacer(minLength: 0)
-
-                    if entry.snapshot.upcoming.count > ViTheWidgetShared.mediumPageSize {
-                        mediumPager
-                    }
+                if entry.snapshot.upcoming.count > ViTheWidgetShared.mediumPageSize {
+                    verticalPager
                 }
-
-                Text("Cập nhật \(entry.snapshot.updatedAt.formatted(date: .omitted, time: .shortened))")
-                    .font(.system(size: 8, weight: .medium))
-                    .foregroundColor(Color.white.opacity(0.38))
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .padding(14)
     }
@@ -250,37 +267,51 @@ struct ViTheWidgetRootView: View {
     }
 
     @ViewBuilder
-    private var mediumPager: some View {
+    private var verticalPager: some View {
         if #available(iOSApplicationExtension 17.0, *) {
-            HStack(spacing: 6) {
+            VStack(spacing: 5) {
                 Button(intent: ViTheWidgetPreviousPageIntent()) {
                     Image(systemName: "chevron.up")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .frame(width: 20, height: 18)
+                        .font(.system(size: 9, weight: .bold))
+                        .frame(width: 24, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(Color.white.opacity(normalizedMediumPage > 0 ? 0.09 : 0.035))
+                        )
                 }
                 .buttonStyle(.plain)
                 .disabled(normalizedMediumPage <= 0)
+                .opacity(normalizedMediumPage > 0 ? 1 : 0.35)
 
-                Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
-                    .foregroundColor(Color.white.opacity(0.55))
-                    .frame(minWidth: 24)
+                Capsule()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(width: 2, height: 16)
 
                 Button(intent: ViTheWidgetNextPageIntent()) {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .frame(width: 20, height: 18)
+                        .font(.system(size: 9, weight: .bold))
+                        .frame(width: 24, height: 28)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(Color.white.opacity(normalizedMediumPage < mediumPageCount - 1 ? 0.09 : 0.035))
+                        )
                 }
                 .buttonStyle(.plain)
                 .disabled(normalizedMediumPage >= mediumPageCount - 1)
+                .opacity(normalizedMediumPage < mediumPageCount - 1 ? 1 : 0.35)
             }
             .foregroundColor(Color(red: 0.55, green: 1.00, blue: 0.91))
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(width: 26)
         } else {
-            Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
-                .font(.system(size: 8, weight: .bold))
-                .foregroundColor(Color.white.opacity(0.45))
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(spacing: 4) {
+                Image(systemName: "chevron.up")
+                Text("\(normalizedMediumPage + 1)/\(mediumPageCount)")
+                    .font(.system(size: 7.5, weight: .bold))
+                Image(systemName: "chevron.down")
+            }
+            .font(.system(size: 8, weight: .bold))
+            .foregroundColor(Color.white.opacity(0.35))
+            .frame(width: 24)
         }
     }
 
@@ -478,7 +509,7 @@ struct ViTheWidgetRootView: View {
 }
 
 struct ViTheSummaryWidget: Widget {
-    let kind = "ViTheSummaryWidgetV4"
+    let kind = "ViTheSummaryWidgetV6"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: ViTheWidgetProvider()) { entry in
