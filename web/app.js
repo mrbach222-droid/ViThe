@@ -22,7 +22,11 @@
   let currentCustomerId = null;
   let actionLocation = null;
   let actionPhotoFull = "";
-  let actionPhotoThumb = "";\n  let appLoaded = false;\n  let pendingNativeCustomer = null;
+  let actionPhotoThumb = "";
+  let appLoaded = false;
+  let pendingNativeCustomer = null;
+  let customerDialogReturnToDetail = false;
+  let actionDialogReturnToDetail = false;
 
   const $ = (id) => document.getElementById(id);
   const esc = (v="") => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
@@ -86,6 +90,12 @@
     if (!Array.isArray(state.customers)) state.customers = [];
     if (!state.settings) state.settings = emptyState().settings;
     renderAll();
+    appLoaded = true;
+    if (pendingNativeCustomer) {
+      const id = pendingNativeCustomer;
+      pendingNativeCustomer = null;
+      setTimeout(() => openCustomer(id), 80);
+    }
   }
 
   async function saveState(message = "Đã lưu") {
@@ -231,6 +241,7 @@
 
   function openAddCustomer() {
     haptic("soft");
+    customerDialogReturnToDetail = false;
     currentCustomerId = null;
     $("customerDialogTitle").textContent = "Thêm khách hàng";
     $("customerId").value = "";
@@ -276,7 +287,7 @@
     ].filter(Boolean);
     $("detailMeta").innerHTML = chips.map(x => `<span class="chip">${esc(x)}</span>`).join("");
     renderTimeline(c);
-    $("detailDialog").showModal();
+    if (!$("detailDialog").open) $("detailDialog").showModal();
     haptic("selection");
   }
 
@@ -324,7 +335,9 @@
     $("locationPreview").textContent = "Chưa lấy tọa độ";
     $("photoPreview").innerHTML = "";
     $("actionPhoto").value = "";
-    $("actionDialog").showModal();
+    actionDialogReturnToDetail = $("detailDialog").open;
+    if ($("detailDialog").open) $("detailDialog").close();
+    if (!$("actionDialog").open) $("actionDialog").showModal();
   }
 
   async function captureLocation() {
@@ -413,6 +426,7 @@
     c.events = Array.isArray(c.events) ? c.events : [];
     c.events.push(record);
 
+    actionDialogReturnToDetail = false;
     $("actionDialog").close();
     await saveState("Đã lưu lịch sử tác động");
     openCustomer(c.id);
@@ -441,8 +455,8 @@
 
   window.DebtApp = {
     openCustomerFromNative(id) {
-      if (!state.customers.length) {
-        setTimeout(() => this.openCustomerFromNative(id), 350);
+      if (!appLoaded) {
+        pendingNativeCustomer = id;
         return;
       }
       openCustomer(id);
@@ -452,8 +466,17 @@
   document.addEventListener("click", async (e) => {
     const close = e.target.closest("[data-close]");
     if (close) {
-      const dlg = $(close.dataset.close);
+      const dialogID = close.dataset.close;
+      const dlg = $(dialogID);
+      const shouldReturn =
+        (dialogID === "actionDialog" && actionDialogReturnToDetail) ||
+        (dialogID === "customerDialog" && customerDialogReturnToDetail);
       if (dlg?.open) dlg.close();
+      if (dialogID === "actionDialog") actionDialogReturnToDetail = false;
+      if (dialogID === "customerDialog") customerDialogReturnToDetail = false;
+      if (shouldReturn && currentCustomerId) {
+        setTimeout(() => openCustomer(currentCustomerId), 30);
+      }
       haptic("selection");
       return;
     }
@@ -503,14 +526,18 @@
     c.priority = $("customerPriority").checked;
     c.nextActionType = $("nextActionType").value;
     c.nextActionAt = $("nextActionAt").value;
+    const shouldReturn = customerDialogReturnToDetail;
+    customerDialogReturnToDetail = false;
     $("customerDialog").close();
     currentCustomerId = id;
     await saveState("Đã lưu khách hàng");
+    if (shouldReturn) openCustomer(id);
   });
 
   $("addAction").addEventListener("click", openActionDialog);
   $("editCustomer").addEventListener("click", () => {
-    $("detailDialog").close();
+    customerDialogReturnToDetail = true;
+    if ($("detailDialog").open) $("detailDialog").close();
     if (currentCustomerId) openEditCustomer(currentCustomerId);
   });
   $("captureLocation").addEventListener("click", captureLocation);
