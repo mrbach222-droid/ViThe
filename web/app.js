@@ -22,7 +22,7 @@
   let currentCustomerId = null;
   let actionLocation = null;
   let actionPhotoFull = "";
-  let actionPhotoThumb = "";
+  let actionPhotoThumb = "";\n  let appLoaded = false;\n  let pendingNativeCustomer = null;
 
   const $ = (id) => document.getElementById(id);
   const esc = (v="") => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
