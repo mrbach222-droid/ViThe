@@ -21,6 +21,7 @@ jobs:
           test -s web/index.html
           test -s web/style.css
           test -s web/app.js
+          node --check web/app.js
 
       - name: Install XcodeGen
         run: brew install xcodegen
