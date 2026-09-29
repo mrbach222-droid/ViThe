@@ -9,7 +9,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = WebBridgeViewController()
+        let startupColor = UIColor(red: 237.0/255.0, green: 247.0/255.0, blue: 244.0/255.0, alpha: 1.0)
+        window.backgroundColor = startupColor
+        let root = WebBridgeViewController()
+        root.view.backgroundColor = startupColor
+        window.rootViewController = root
         window.makeKeyAndVisible()
         self.window = window
         return true
