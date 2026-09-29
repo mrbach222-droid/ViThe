@@ -54,7 +54,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         web.scrollView.bounces = true
         web.scrollView.alwaysBounceVertical = true
         web.scrollView.alwaysBounceHorizontal = false
-        web.scrollView.directionalLockEnabled = true
+        web.scrollView.isDirectionalLockEnabled = true
         web.scrollView.keyboardDismissMode = .interactive
         web.scrollView.showsVerticalScrollIndicator = false
         web.scrollView.showsHorizontalScrollIndicator = false
