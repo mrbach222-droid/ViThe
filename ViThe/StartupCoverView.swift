@@ -42,7 +42,7 @@ final class StartupCoverView: UIView {
             width: bounds.width * 1.45,
             height: bounds.width * 0.52
         ))
-        var t1 = CGAffineTransform(rotationAngle: -.38)
+        var t1 = CGAffineTransform(rotationAngle: -0.38)
         ringA.path = a.cgPath.copy(using: &t1)
 
         let b = UIBezierPath(ovalIn: CGRect(
@@ -51,7 +51,7 @@ final class StartupCoverView: UIView {
             width: bounds.width * 1.20,
             height: bounds.width * 0.48
         ))
-        var t2 = CGAffineTransform(rotationAngle: .42)
+        var t2 = CGAffineTransform(rotationAngle: 0.42)
         ringB.path = b.cgPath.copy(using: &t2)
     }
 
