@@ -15,6 +15,7 @@ struct ViTheWidgetSnapshot: Codable, Hashable {
     let totalRemaining: Int
     let pendingCount: Int
     let totalCards: Int
+    let hideAmounts: Bool
     let upcoming: [ViTheWidgetCard]
 
     static let empty = ViTheWidgetSnapshot(
@@ -23,6 +24,7 @@ struct ViTheWidgetSnapshot: Codable, Hashable {
         totalRemaining: 0,
         pendingCount: 0,
         totalCards: 0,
+        hideAmounts: false,
         upcoming: []
     )
 }
@@ -84,12 +86,16 @@ enum ViTheWidgetShared {
             return $0.bank.localizedStandardCompare($1.bank) == .orderedAscending
         }
 
+        let settings = object["settings"] as? [String: Any] ?? [:]
+        let hideAmounts = (settings["hideAmounts"] as? Bool) == true
+
         return ViTheWidgetSnapshot(
             updatedAt: Date(),
             totalDebt: totalDebt,
             totalRemaining: remainingTotal,
             pendingCount: pending.count,
             totalCards: cards.count,
+            hideAmounts: hideAmounts,
             upcoming: Array(pending.prefix(3))
         )
     }
