@@ -267,7 +267,7 @@ struct ViTheWidgetRootView: View {
 }
 
 struct ViTheSummaryWidget: Widget {
-    let kind = "ViTheSummaryWidget"
+    let kind = "ViTheSummaryWidgetV2"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: ViTheWidgetProvider()) { entry in
