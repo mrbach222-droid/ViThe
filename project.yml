@@ -26,6 +26,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.quanlykhachno.personal
         PRODUCT_NAME: QuanLyKhachNo
         INFOPLIST_FILE: ViThe/Info.plist
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
       gatherCoverageData: false
