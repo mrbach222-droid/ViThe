@@ -31,8 +31,7 @@ struct ViTheWidgetSnapshot: Codable, Hashable {
 
 enum ViTheWidgetShared {
     static let appGroup = "group.sadas.tarikuzunn.com"
-    static let snapshotKey = "widget.snapshot.v4"
-    static let pageKey = "widget.medium.page.v1"
+    static let snapshotKey = "widget.snapshot.v5"
     static let mediumPageSize = 2
 
     static func read() -> ViTheWidgetSnapshot {
