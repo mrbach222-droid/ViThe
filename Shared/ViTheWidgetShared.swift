@@ -49,35 +49,10 @@ enum ViTheWidgetShared {
         guard let defaults = UserDefaults(suiteName: appGroup),
               let data = try? JSONEncoder().encode(snapshot) else { return }
         defaults.set(data, forKey: snapshotKey)
-        let pageCount = max(1, Int(ceil(Double(snapshot.upcoming.count) / Double(mediumPageSize))))
-        let currentPage = max(0, defaults.integer(forKey: pageKey))
-        if currentPage >= pageCount {
-            defaults.set(max(0, pageCount - 1), forKey: pageKey)
-        }
         defaults.synchronize()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV4")
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
-
-    static func readMediumPage() -> Int {
-        guard let defaults = UserDefaults(suiteName: appGroup) else { return 0 }
-        return max(0, defaults.integer(forKey: pageKey))
-    }
-
-    static func setMediumPage(_ page: Int) {
-        guard let defaults = UserDefaults(suiteName: appGroup) else { return }
-        let snapshot = read()
-        let pageCount = max(1, Int(ceil(Double(snapshot.upcoming.count) / Double(mediumPageSize))))
-        let clamped = min(max(0, page), pageCount - 1)
-        defaults.set(clamped, forKey: pageKey)
-        defaults.synchronize()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV4")
-    }
-
-    static func shiftMediumPage(by delta: Int) {
-        let current = readMediumPage()
-        setMediumPage(current + delta)
-    }
 
     private static func makeSnapshot(from object: [String: Any], now: Date = Date()) -> ViTheWidgetSnapshot {
         let cards = object["cards"] as? [[String: Any]] ?? []
