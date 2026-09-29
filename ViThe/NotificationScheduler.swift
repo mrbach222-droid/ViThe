@@ -4,19 +4,21 @@ import UserNotifications
 final class NotificationScheduler {
     static let shared = NotificationScheduler()
     private let center = UNUserNotificationCenter.current()
-    private let prefix = "vithe.reminder."
-    private let testPrefix = "vithe.test."
-    private let calendar = Calendar.current
+    private let prefix = "debt.reminder."
+    private let testPrefix = "debt.test."
+    private var calendar = Calendar.current
 
-    private init() {}
+    private init() {
+        calendar.locale = Locale(identifier: "vi_VN")
+    }
 
-    struct Card {
-        let id: String
-        let bank: String
-        let last4: String
-        let remaining: Int64
-        let statement: Date
-        let due: Date
+    struct Appointment {
+        let customerId: String
+        let code: String
+        let name: String
+        let type: String
+        let date: Date
+        let status: String
     }
 
     func requestPermission(_ completion: @escaping (Bool) -> Void) {
@@ -34,81 +36,72 @@ final class NotificationScheduler {
                     if let trigger = request.trigger as? UNTimeIntervalNotificationTrigger { return trigger.nextTriggerDate() }
                     return nil
                 }.min()
-                let formatter = DateFormatter()
-                formatter.locale = Locale(identifier: "vi_VN")
-                formatter.dateFormat = "dd/MM/yyyy HH:mm"
-                completion([
-                    "authorization": settings.authorizationStatus.rawValue,
-                    "alerts": settings.alertSetting.rawValue,
-                    "scheduled": reminders.count,
-                    "nextReminder": next.map { formatter.string(from: $0) } ?? "",
-                    "syncing": false
-                ])
+                let f = DateFormatter()
+                f.locale = Locale(identifier: "vi_VN")
+                f.dateFormat = "dd/MM/yyyy HH:mm"
+                DispatchQueue.main.async {
+                    completion([
+                        "authorization": settings.authorizationStatus.rawValue,
+                        "scheduled": reminders.count,
+                        "nextReminder": next.map { f.string(from: $0) } ?? ""
+                    ])
+                }
             }
         }
     }
 
     func refreshFromDisk() {
         guard let state = try? StateStore.shared.loadObject() else { return }
-        sync(state: state, completion: { _ in })
+        sync(state: state) { _ in }
     }
 
     func sync(state: [String: Any], completion: @escaping (Result<Int, Error>) -> Void) {
         center.getPendingNotificationRequests { existing in
-            let ids = existing.map(\.identifier).filter { $0.hasPrefix(self.prefix) }
-            self.center.removePendingNotificationRequests(withIdentifiers: ids)
+            let old = existing.map(\.identifier).filter { $0.hasPrefix(self.prefix) }
+            self.center.removePendingNotificationRequests(withIdentifiers: old)
 
-            guard let settings = state["settings"] as? [String: Any],
-                  (settings["remindersEnabled"] as? Bool) == true else {
+            let settings = state["settings"] as? [String: Any] ?? [:]
+            guard (settings["remindersEnabled"] as? Bool) != false else {
                 DispatchQueue.main.async { completion(.success(0)) }
                 return
             }
 
-            let cards = self.eligibleCards(from: state)
-            guard !cards.isEmpty else {
-                DispatchQueue.main.async { completion(.success(0)) }
-                return
-            }
-
-            let times = self.reminderTimes(settings)
-            guard !times.isEmpty else {
-                DispatchQueue.main.async { completion(.success(0)) }
-                return
-            }
-
-            // iOS keeps at most 64 pending local notifications. Reserve room for four test notifications.
-            // We build a rolling, urgency-aware horizon and refresh it whenever the app opens or data changes.
-            let maxRequests = 60
+            let appointments = self.appointments(from: state)
             let now = Date()
+            let dayBeforeHour = settings["dayBeforeHour"] as? Int ?? 18
+            let sameDayHour = settings["sameDayHour"] as? Int ?? 8
             var requests: [UNNotificationRequest] = []
-            var dayOffset = 0
 
-            while requests.count < maxRequests && dayOffset < 31 {
-                guard let day = self.calendar.date(byAdding: .day, value: dayOffset, to: self.calendar.startOfDay(for: now)) else { break }
-                let active = cards.filter { day >= self.calendar.startOfDay(for: $0.statement) }
-                if !active.isEmpty {
-                    for hm in times {
-                        guard requests.count < maxRequests else { break }
-                        var dc = self.calendar.dateComponents([.year, .month, .day], from: day)
-                        dc.hour = hm.0; dc.minute = hm.1; dc.second = 0
-                        guard let fire = self.calendar.date(from: dc), fire > now else { continue }
-                        let content = self.content(for: active, on: day)
-                        let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)
-                        let identifier = self.prefix + String(Int(fire.timeIntervalSince1970))
-                        requests.append(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+            for item in appointments.prefix(30) {
+                let start = self.calendar.startOfDay(for: item.date)
+
+                if let previousDay = self.calendar.date(byAdding: .day, value: -1, to: start) {
+                    var comps = self.calendar.dateComponents([.year,.month,.day], from: previousDay)
+                    comps.hour = dayBeforeHour
+                    comps.minute = 0
+                    if let fire = self.calendar.date(from: comps), fire > now {
+                        requests.append(self.request(for: item, fire: fire, kind: "tomorrow"))
                     }
                 }
-                dayOffset += 1
+
+                var todayComps = self.calendar.dateComponents([.year,.month,.day], from: start)
+                todayComps.hour = sameDayHour
+                todayComps.minute = 0
+                if let fire = self.calendar.date(from: todayComps), fire > now {
+                    requests.append(self.request(for: item, fire: fire, kind: "today"))
+                }
+
+                if item.date > now {
+                    requests.append(self.request(for: item, fire: item.date, kind: "time"))
+                }
+
+                if requests.count >= 60 { break }
             }
 
-            guard !requests.isEmpty else {
-                DispatchQueue.main.async { completion(.success(0)) }
-                return
-            }
-
+            let unique = Array(Dictionary(grouping: requests, by: \.identifier).compactMap { $0.value.first }.prefix(60))
             let group = DispatchGroup()
             var firstError: Error?
-            for request in requests {
+            for request in unique {
                 group.enter()
                 self.center.add(request) { error in
                     if firstError == nil { firstError = error }
@@ -116,42 +109,34 @@ final class NotificationScheduler {
                 }
             }
             group.notify(queue: .main) {
-                if let firstError { completion(.failure(firstError)) }
-                else { completion(.success(requests.count)) }
+                if let error = firstError { completion(.failure(error)) }
+                else { completion(.success(unique.count)) }
             }
         }
     }
 
-    func scheduleFourTests(state: [String: Any], completion: @escaping (Result<Int, Error>) -> Void) {
+    func scheduleFourTests(completion: @escaping (Result<Int, Error>) -> Void) {
         center.getPendingNotificationRequests { existing in
-            let ids = existing.map(\.identifier).filter { $0.hasPrefix(self.testPrefix) }
-            self.center.removePendingNotificationRequests(withIdentifiers: ids)
+            let old = existing.map(\.identifier).filter { $0.hasPrefix(self.testPrefix) }
+            self.center.removePendingNotificationRequests(withIdentifiers: old)
 
-            let card = self.eligibleCards(from: state).first
-            let bank = card?.bank ?? "VPBank"
-            let last4 = card?.last4 ?? "1234"
-            let amount = card?.remaining ?? 15_000_000
-            let due = card?.due ?? self.calendar.date(byAdding: .day, value: 3, to: Date())!
-            let dueText = Self.dayFormatter.string(from: due)
-            let money = Self.money(amount)
-
-            let samples: [(String, String)] = [
-                ("💳 ĐÃ ĐẾN NGÀY SAO KÊ", "\(bank) •••• \(last4)\nCòn phải thanh toán: \(money)\nHạn thanh toán: \(dueText)"),
-                ("⚠️ SẮP ĐẾN HẠN", "\(bank) •••• \(last4) · còn 3 ngày\nCòn phải thanh toán: \(money)\nHạn thanh toán: \(dueText)"),
-                ("🚨 HÔM NAY", "\(bank) •••• \(last4)\nHôm nay là hạn thanh toán. Còn thiếu: \(money)\nVui lòng hoàn tất đáo thẻ trong hôm nay."),
-                ("🚨 ĐÃ QUÁ HẠN", "\(bank) •••• \(last4) · quá hạn 1 ngày\nCòn thiếu: \(money)\nHạn thanh toán: \(dueText)")
+            let samples: [(String,String)] = [
+                ("📅 NGÀY MAI CÓ LỊCH KHÁCH HÀNG", "KH001 · Khách Hàng Bách\nNgày mai có lịch hứa hẹn đóng tiền."),
+                ("🔔 HÔM NAY CÓ HẸN", "KH001 · Khách Hàng Bách\nHôm nay có lịch gọi lại khách hàng."),
+                ("📍 ƯU TIÊN GẶP KHÁCH", "KH001 · Khách Hàng Bách\nCó lịch gặp trực tiếp. Bấm để mở lịch sử tác động."),
+                ("⚠️ ĐÃ QUÁ HẸN", "KH001 · Khách Hàng Bách\nLịch hẹn đã đến hạn, cần tác động tiếp.")
             ]
 
             let group = DispatchGroup()
             var firstError: Error?
-            for (index, sample) in samples.enumerated() {
+            for (idx, sample) in samples.enumerated() {
                 let content = UNMutableNotificationContent()
                 content.title = sample.0
                 content.body = sample.1
                 content.sound = .default
-                content.threadIdentifier = "vithe-test-\(index)"
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10 + Double(index * 2), repeats: false)
-                let request = UNNotificationRequest(identifier: self.testPrefix + String(index), content: content, trigger: trigger)
+                content.userInfo = ["customerId": "demo-customer"]
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 10 + Double(idx * 2), repeats: false)
+                let request = UNNotificationRequest(identifier: self.testPrefix + String(idx), content: content, trigger: trigger)
                 group.enter()
                 self.center.add(request) { error in
                     if firstError == nil { firstError = error }
@@ -159,104 +144,67 @@ final class NotificationScheduler {
                 }
             }
             group.notify(queue: .main) {
-                if let firstError { completion(.failure(firstError)) }
+                if let error = firstError { completion(.failure(error)) }
                 else { completion(.success(4)) }
             }
         }
     }
 
-    private func reminderTimes(_ settings: [String: Any]) -> [(Int, Int)] {
-        if let values = settings["reminderTimes"] as? [String] {
-            let parsed = values.compactMap(Self.parseTime)
-            if !parsed.isEmpty { return Array(parsed.prefix(16)) }
-        }
-        let hour = settings["reminderHour"] as? Int ?? 9
-        let minute = settings["reminderMinute"] as? Int ?? 0
-        return [(hour, minute)]
+    private func appointments(from state: [String: Any]) -> [Appointment] {
+        let customers = state["customers"] as? [[String: Any]] ?? []
+        let now = Date()
+        return customers.compactMap { raw in
+            guard let id = raw["id"] as? String,
+                  let rawDate = raw["nextActionAt"] as? String,
+                  !rawDate.isEmpty,
+                  let date = Self.parse(rawDate) else { return nil }
+
+            let tooOld = self.calendar.date(byAdding: .day, value: -7, to: now) ?? now
+            guard date >= tooOld else { return nil }
+
+            return Appointment(
+                customerId: id,
+                code: raw["code"] as? String ?? "",
+                name: raw["name"] as? String ?? "Khách hàng",
+                type: raw["nextActionType"] as? String ?? "Tác động",
+                date: date,
+                status: raw["status"] as? String ?? ""
+            )
+        }.sorted { $0.date < $1.date }
     }
 
-    private static func parseTime(_ value: String) -> (Int, Int)? {
-        let bits = value.split(separator: ":").compactMap { Int($0) }
-        guard bits.count == 2, (0...23).contains(bits[0]), (0...59).contains(bits[1]) else { return nil }
-        return (bits[0], bits[1])
-    }
-
-    private func eligibleCards(from state: [String: Any]) -> [Card] {
-        guard let rawCards = state["cards"] as? [[String: Any]] else { return [] }
-        let today = calendar.startOfDay(for: Date())
-        return rawCards.compactMap { raw in
-            if (raw["remind"] as? Bool) == false { return nil }
-            let cycleDebt = Self.int64(raw["cycleDebt"])
-            let payments = (raw["payments"] as? [[String: Any]] ?? []).reduce(Int64(0)) { $0 + Self.int64($1["amount"]) }
-            let remaining = max(0, cycleDebt - payments)
-            if cycleDebt <= 0 || remaining <= 0 || (raw["lastCycleCompleted"] as? Bool) == true { return nil }
-
-            let id = raw["id"] as? String ?? UUID().uuidString
-            let bank = raw["bank"] as? String ?? "Thẻ"
-            let last4 = raw["last4"] as? String ?? "••••"
-            let statement = self.statementDate(raw, relativeTo: today)
-            let grace = raw["graceDays"] as? Int ?? 20
-            let due = self.calendar.date(byAdding: .day, value: grace, to: statement) ?? statement
-            return Card(id: id, bank: bank, last4: last4, remaining: remaining, statement: statement, due: due)
-        }.sorted {
-            let d0 = $0.due.timeIntervalSince(today)
-            let d1 = $1.due.timeIntervalSince(today)
-            if d0 == d1 { return $0.remaining > $1.remaining }
-            return d0 < d1
-        }
-    }
-
-    private func statementDate(_ raw: [String: Any], relativeTo today: Date) -> Date {
-        if let iso = raw["cycleStatementDate"] as? String,
-           let d = Self.isoFormatter.date(from: iso) { return calendar.startOfDay(for: d) }
-        let day = max(1, min(31, raw["statementDay"] as? Int ?? 1))
-        let ym = calendar.dateComponents([.year, .month], from: today)
-        var dc = DateComponents(year: ym.year, month: ym.month, day: day)
-        if let d = calendar.date(from: dc) { return d }
-        dc.day = 28
-        return calendar.date(from: dc) ?? today
-    }
-
-    private func content(for cards: [Card], on day: Date) -> UNMutableNotificationContent {
-        let sorted = cards.sorted { $0.due < $1.due }
-        let urgent = sorted[0]
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: urgent.due)).day ?? 0
-
-        let title: String
-        if days < 0 { title = "🚨 ĐÃ QUÁ HẠN" }
-        else if days == 0 { title = "🚨 HÔM NAY" }
-        else if days <= 3 { title = "🔴 CÒN \(days) NGÀY — CHƯA THANH TOÁN ĐỦ" }
-        else if calendar.isDate(day, inSameDayAs: urgent.statement) { title = "💳 ĐÃ ĐẾN NGÀY SAO KÊ" }
-        else { title = "⚠️ SẮP ĐẾN HẠN" }
-
+    private func request(for item: Appointment, fire: Date, kind: String) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = title
-        var lines = ["\(urgent.bank) •••• \(urgent.last4)", "Còn phải thanh toán: \(Self.money(urgent.remaining))", "Hạn thanh toán: \(Self.dayFormatter.string(from: urgent.due))"]
-        if sorted.count > 1 { lines.append("＋ \(sorted.count - 1) thẻ khác đang cần xử lý") }
-        content.body = lines.joined(separator: "\n")
+        switch kind {
+        case "tomorrow":
+            content.title = "📅 NGÀY MAI CÓ LỊCH KHÁCH HÀNG"
+            content.body = "\(item.code) · \(item.name)\nNgày mai: \(item.type)."
+        case "today":
+            content.title = "🔔 HÔM NAY CÓ HẸN"
+            content.body = "\(item.code) · \(item.name)\nHôm nay: \(item.type)."
+        default:
+            content.title = "⏰ ĐẾN GIỜ TÁC ĐỘNG KHÁCH"
+            content.body = "\(item.code) · \(item.name)\n\(item.type). Bấm để mở lịch sử."
+        }
         content.sound = .default
-        content.threadIdentifier = "vithe-reminders"
-        return content
+        content.threadIdentifier = "debt-customer-reminders"
+        content.userInfo = ["customerId": item.customerId, "actionType": item.type]
+
+        let dc = calendar.dateComponents([.year,.month,.day,.hour,.minute], from: fire)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)
+        let stamp = Int(fire.timeIntervalSince1970)
+        return UNNotificationRequest(identifier: "\(prefix)\(item.customerId).\(kind).\(stamp)", content: content, trigger: trigger)
     }
 
-    private static func int64(_ any: Any?) -> Int64 {
-        if let x = any as? Int64 { return x }
-        if let x = any as? Int { return Int64(x) }
-        if let x = any as? NSNumber { return x.int64Value }
-        if let x = any as? String { return Int64(x) ?? 0 }
-        return 0
-    }
-
-    private static let isoFormatter: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f
-    }()
-
-    private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter(); f.locale = Locale(identifier: "vi_VN"); f.dateFormat = "dd/MM/yyyy"; return f
-    }()
-
-    private static func money(_ amount: Int64) -> String {
-        let f = NumberFormatter(); f.locale = Locale(identifier: "vi_VN"); f.numberStyle = .decimal; f.maximumFractionDigits = 0
-        return (f.string(from: NSNumber(value: amount)) ?? String(amount)) + "đ"
+    private static func parse(_ text: String) -> Date? {
+        let formats = ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"]
+        for format in formats {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = .current
+            f.dateFormat = format
+            if let d = f.date(from: text) { return d }
+        }
+        return ISO8601DateFormatter().date(from: text)
     }
 }
