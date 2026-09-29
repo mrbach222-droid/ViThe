@@ -1,12 +1,14 @@
 import UIKit
 import WebKit
 import UserNotifications
+import UniformTypeIdentifiers
 
-final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
+final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, UIDocumentPickerDelegate {
     private let ambientView = PremiumAmbientView()
     private var webView: WKWebView!
+    private var pickerReplyID: String?
+    private var pendingCustomerID: String?
     private var lightStatusBar = false
-    private var activeTheme = "glass"
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         lightStatusBar ? .lightContent : .darkContent
@@ -26,13 +28,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         ])
 
         let controller = WKUserContentController()
-        controller.add(self, name: "creditcards")
+        controller.add(self, name: "debtmanager")
         controller.add(self, name: "visuals")
-        controller.addUserScript(WKUserScript(
-            source: Self.premiumHostScript,
-            injectionTime: .atDocumentEnd,
-            forMainFrameOnly: true
-        ))
 
         let config = WKWebViewConfiguration()
         config.userContentController = controller
@@ -41,18 +38,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         let web = WKWebView(frame: .zero, configuration: config)
         web.translatesAutoresizingMaskIntoConstraints = false
         web.navigationDelegate = self
-        web.allowsBackForwardNavigationGestures = true
+        web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         web.isOpaque = false
         web.backgroundColor = .clear
         web.underPageBackgroundColor = .clear
         web.scrollView.backgroundColor = .clear
         web.scrollView.bounces = true
-        web.scrollView.alwaysBounceVertical = true
-        web.scrollView.alwaysBounceHorizontal = false
         web.scrollView.keyboardDismissMode = .interactive
         web.scrollView.showsVerticalScrollIndicator = false
-        web.scrollView.showsHorizontalScrollIndicator = false
 
         view.addSubview(web)
         NSLayoutConstraint.activate([
@@ -64,31 +58,47 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         webView = web
 
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") else {
-            showError("Không tìm thấy web/index.html trong ứng dụng.")
+            showError("Không tìm thấy giao diện Quản Lý Khách Nợ.")
             return
         }
         web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
 
     deinit {
-        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "creditcards")
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "debtmanager")
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "visuals")
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        webView.evaluateJavaScript("document.body && document.body.dataset ? (document.body.dataset.theme || 'glass') : 'glass'") { [weak self] value, _ in
-            guard let self, let theme = value as? String else { return }
-            self.applyNativeTheme(theme, animated: false)
+        if let customerID = pendingCustomerID {
+            pendingCustomerID = nil
+            openCustomerFromNotification(customerID)
+        }
+    }
+
+    func openCustomerFromNotification(_ customerID: String) {
+        guard isViewLoaded, webView != nil else {
+            pendingCustomerID = customerID
+            return
+        }
+        let escaped = customerID.replacingOccurrences(of: "\\", with: "\\\\")
+                                .replacingOccurrences(of: "'", with: "\\'")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            self.webView.evaluateJavaScript("window.DebtApp && window.DebtApp.openCustomerFromNative('\(escaped)');")
         }
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "visuals" {
-            handleVisualMessage(message.body)
+            if let body = message.body as? [String: Any],
+               let type = body["type"] as? String,
+               type == "haptic" {
+                PremiumHaptics.fire(body["style"] as? String ?? "selection")
+            }
             return
         }
 
-        guard message.name == "creditcards",
+        guard message.name == "debtmanager",
               let body = message.body as? [String: Any],
               let id = body["id"] as? String,
               let action = body["action"] as? String else { return }
@@ -111,9 +121,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
         case "haptic":
             let dict = data as? [String: Any]
-            let style = dict?["style"] as? String ?? "medium"
-            PremiumHaptics.fire(style)
-            reply(id: id, data: ["fired": true, "style": style])
+            PremiumHaptics.fire(dict?["style"] as? String ?? "selection")
+            reply(id: id, data: ["fired": true])
 
         case "enableNotifications":
             NotificationScheduler.shared.requestPermission { granted in
@@ -121,7 +130,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             }
 
         case "notificationStatus":
-            NotificationScheduler.shared.status { status in self.reply(id: id, data: status) }
+            NotificationScheduler.shared.status { value in self.reply(id: id, data: value) }
 
         case "syncNotifications":
             do {
@@ -135,129 +144,149 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             } catch { reply(id: id, error: error.localizedDescription) }
 
         case "testNotification":
-            do {
-                let state = try StateStore.shared.loadObject()
-                NotificationScheduler.shared.scheduleFourTests(state: state) { result in
-                    switch result {
-                    case .success(let count): self.reply(id: id, data: ["scheduled": count, "after": 10])
-                    case .failure(let error): self.reply(id: id, error: error.localizedDescription)
-                    }
+            NotificationScheduler.shared.scheduleFourTests { result in
+                switch result {
+                case .success(let count): self.reply(id: id, data: ["scheduled": count, "after": 10])
+                case .failure(let error): self.reply(id: id, error: error.localizedDescription)
                 }
-            } catch { reply(id: id, error: error.localizedDescription) }
+            }
 
         case "openNotificationSettings":
-            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                UIApplication.shared.open(url)
-                reply(id: id, data: ["opened": true])
-            } else {
-                reply(id: id, error: "Không mở được Cài đặt thông báo.")
+            guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else {
+                reply(id: id, error: "Không mở được cài đặt thông báo."); return
+            }
+            UIApplication.shared.open(url)
+            reply(id: id, data: ["opened": true])
+
+        case "getCurrentLocation":
+            LocationService.shared.request { result in
+                switch result {
+                case .success(let loc):
+                    self.reply(id: id, data: [
+                        "lat": loc.coordinate.latitude,
+                        "lon": loc.coordinate.longitude,
+                        "accuracy": loc.horizontalAccuracy,
+                        "timestamp": ISO8601DateFormatter().string(from: loc.timestamp)
+                    ])
+                case .failure(let error):
+                    self.reply(id: id, error: error.localizedDescription)
+                }
             }
 
-        case "export":
-            guard let object = data as? [String: Any] else {
-                reply(id: id, error: "Dữ liệu xuất không hợp lệ."); return
+        case "openMaps":
+            guard let dict = data as? [String: Any],
+                  let lat = Self.number(dict["lat"]),
+                  let lon = Self.number(dict["lon"]) else {
+                reply(id: id, error: "Tọa độ không hợp lệ."); return
+            }
+            openGoogleMaps(lat: lat, lon: lon, id: id)
+
+        case "driveStatus":
+            reply(id: id, data: [
+                "configured": BackupFolderStore.shared.isConfigured,
+                "name": BackupFolderStore.shared.displayName()
+            ])
+
+        case "chooseBackupFolder":
+            pickerReplyID = id
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+            picker.delegate = self
+            picker.allowsMultipleSelection = false
+            present(picker, animated: true)
+
+        case "backupNow":
+            do {
+                let state = try StateStore.shared.loadObject()
+                let url = try BackupFolderStore.shared.backup(state: state)
+                reply(id: id, data: ["saved": true, "name": url.lastPathComponent])
+            } catch { reply(id: id, error: error.localizedDescription) }
+
+        case "saveMedia":
+            guard let dict = data as? [String: Any],
+                  let raw = dict["base64"] as? String,
+                  let customerID = dict["customerId"] as? String else {
+                reply(id: id, error: "Ảnh không hợp lệ."); return
+            }
+            let clean = raw.contains(",") ? String(raw.split(separator: ",", maxSplits: 1)[1]) : raw
+            guard let bytes = Data(base64Encoded: clean) else {
+                reply(id: id, error: "Không đọc được dữ liệu ảnh."); return
             }
             do {
-                let url = try StateStore.shared.exportData(object)
-                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                if let popover = sheet.popoverPresentationController {
-                    popover.sourceView = view
-                    popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
-                }
-                present(sheet, animated: true)
+                let result = try BackupFolderStore.shared.saveMedia(bytes, customerId: customerID)
+                reply(id: id, data: result)
+            } catch { reply(id: id, error: error.localizedDescription) }
+
+        case "exportCSV":
+            do {
+                let state = try StateStore.shared.loadObject()
+                let url = try StateStore.shared.exportCSV(state)
+                share(url: url)
                 reply(id: id, data: ["opened": true])
             } catch { reply(id: id, error: error.localizedDescription) }
 
-        case "openDaoService":
-            let dict = data as? [String: Any]
-            let service = dict?["service"] as? String ?? ""
-            PremiumHaptics.fire("soft")
-            openService(service, id: id)
-
-        case "openShoppingLink":
-            let dict = data as? [String: Any]
-            guard let raw = dict?["url"] as? String, let url = URL(string: raw) else {
-                reply(id: id, error: "Link sản phẩm chưa hợp lệ."); return
-            }
-            PremiumHaptics.fire("selection")
-            UIApplication.shared.open(url, options: [:]) { opened in
-                self.reply(id: id, data: ["opened": opened, "destination": "external"])
-            }
+        case "exportJSON":
+            do {
+                let state = try StateStore.shared.loadObject()
+                let url = try StateStore.shared.exportJSON(state)
+                share(url: url)
+                reply(id: id, data: ["opened": true])
+            } catch { reply(id: id, error: error.localizedDescription) }
 
         default:
             reply(id: id, error: "Hành động native chưa được hỗ trợ: \(action)")
         }
     }
 
-    private func handleVisualMessage(_ rawBody: Any) {
-        guard let body = rawBody as? [String: Any], let type = body["type"] as? String else { return }
-        switch type {
-        case "theme":
-            let theme = body["theme"] as? String ?? "glass"
-            applyNativeTheme(theme, animated: true)
-        case "haptic":
-            PremiumHaptics.fire(body["style"] as? String ?? "light")
-        default:
-            break
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let id = pickerReplyID else { return }
+        pickerReplyID = nil
+        guard let url = urls.first else {
+            reply(id: id, error: "Chưa chọn thư mục."); return
         }
+        do {
+            try BackupFolderStore.shared.setFolder(url)
+            reply(id: id, data: ["configured": true, "name": url.lastPathComponent])
+        } catch { reply(id: id, error: error.localizedDescription) }
     }
 
-    private func applyNativeTheme(_ rawTheme: String, animated: Bool) {
-        let theme = rawTheme.isEmpty ? "glass" : rawTheme.lowercased()
-        guard theme != activeTheme || !animated else { return }
-        activeTheme = theme
-        let palette = PremiumThemePalette.named(theme)
-        ambientView.apply(theme: theme, animated: animated)
-        lightStatusBar = palette.prefersLightStatusBar
-        setNeedsStatusBarAppearanceUpdate()
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        guard let id = pickerReplyID else { return }
+        pickerReplyID = nil
+        reply(id: id, data: ["cancelled": true])
     }
 
-    private func openService(_ service: String, id: String) {
-        if service == "zalopay" {
-            let controller = ZaloPayViewController()
-            let nav = UINavigationController(rootViewController: controller)
-            nav.modalPresentationStyle = .pageSheet
-            if let sheet = nav.sheetPresentationController {
-                sheet.prefersGrabberVisible = true
-                sheet.preferredCornerRadius = 28
-            }
-            present(nav, animated: true) {
-                self.reply(id: id, data: ["opened": true, "destination": "autofill"])
+    private func openGoogleMaps(lat: Double, lon: Double, id: String) {
+        let appString = "comgooglemaps://?daddr=\(lat),\(lon)&directionsmode=driving"
+        if let appURL = URL(string: appString), UIApplication.shared.canOpenURL(appURL) {
+            UIApplication.shared.open(appURL, options: [:]) { ok in
+                self.reply(id: id, data: ["opened": ok, "destination": "googlemaps-app"])
             }
             return
         }
+        let webString = "https://www.google.com/maps/dir/?api=1&destination=\(lat),\(lon)&travelmode=driving"
+        guard let webURL = URL(string: webString) else {
+            reply(id: id, error: "Không tạo được link Google Maps."); return
+        }
+        UIApplication.shared.open(webURL, options: [:]) { ok in
+            self.reply(id: id, data: ["opened": ok, "destination": "googlemaps-web"])
+        }
+    }
 
-        let targets: [String: (String?, String)] = [
-            "shopee": ("shopee://", "https://shopee.vn/"),
-            "lazada": ("lazada://", "https://www.lazada.vn/"),
-            "tiki": ("tiki://", "https://tiki.vn/")
-        ]
-        guard let target = targets[service] else {
-            reply(id: id, error: "Dịch vụ không hợp lệ."); return
+    private func share(url: URL) {
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = view
+            pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
         }
-
-        if let appURL = target.0.flatMap(URL.init(string:)), UIApplication.shared.canOpenURL(appURL) {
-            UIApplication.shared.open(appURL, options: [:]) { opened in
-                self.reply(id: id, data: ["opened": opened, "destination": "app"])
-            }
-            return
-        }
-        guard let webURL = URL(string: target.1) else {
-            reply(id: id, error: "Không mở được dịch vụ."); return
-        }
-        UIApplication.shared.open(webURL, options: [:]) { opened in
-            self.reply(id: id, data: ["opened": opened, "destination": "web"])
-        }
+        present(sheet, animated: true)
     }
 
     private func reply(id: String, data: Any) {
-        let payload: [String: Any] = ["id": id, "ok": true, "data": data]
-        send(payload)
+        send(["id": id, "ok": true, "data": data])
     }
 
     private func reply(id: String, error: String) {
-        let payload: [String: Any] = ["id": id, "ok": false, "error": error]
-        send(payload)
+        send(["id": id, "ok": false, "error": error])
     }
 
     private func send(_ payload: [String: Any]) {
@@ -269,78 +298,23 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         }
     }
 
-    private func showError(_ text: String) {
-        let material = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialLight))
-        material.layer.cornerRadius = 22
-        material.clipsToBounds = true
-        material.translatesAutoresizingMaskIntoConstraints = false
+    private static func number(_ any: Any?) -> Double? {
+        if let n = any as? NSNumber { return n.doubleValue }
+        if let s = any as? String { return Double(s) }
+        return nil
+    }
 
+    private func showError(_ text: String) {
         let label = UILabel()
         label.text = text
         label.numberOfLines = 0
         label.textAlignment = .center
-        label.textColor = UIColor(red: 0.08, green: 0.22, blue: 0.24, alpha: 1)
         label.translatesAutoresizingMaskIntoConstraints = false
-        material.contentView.addSubview(label)
-        view.addSubview(material)
-
+        view.addSubview(label)
         NSLayoutConstraint.activate([
-            material.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            material.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
-            material.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            label.leadingAnchor.constraint(equalTo: material.contentView.leadingAnchor, constant: 20),
-            label.trailingAnchor.constraint(equalTo: material.contentView.trailingAnchor, constant: -20),
-            label.topAnchor.constraint(equalTo: material.contentView.topAnchor, constant: 18),
-            label.bottomAnchor.constraint(equalTo: material.contentView.bottomAnchor, constant: -18)
+            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor)
         ])
     }
-
-    private static let premiumHostScript = #"""
-    (() => {
-      if (window.__vitheNativePremiumInstalled) return;
-      window.__vitheNativePremiumInstalled = true;
-
-      const send = (payload) => {
-        try { window.webkit?.messageHandlers?.visuals?.postMessage(payload); } catch (_) {}
-      };
-
-      const install = () => {
-        if (!document.body) return;
-        document.body.classList.add('native-premium-host');
-
-        const style = document.createElement('style');
-        style.id = 'native-premium-host-style';
-        style.textContent = `
-          html,body{background-color:transparent!important;-webkit-font-smoothing:antialiased!important;text-rendering:optimizeLegibility!important}
-          body.native-premium-host.premium-theme::before{opacity:.32!important}
-          body.native-premium-host.premium-theme::after{opacity:.44!important}
-          body.native-premium-host[data-theme="glass"]::before{opacity:.34!important}
-          body.native-premium-host .topbar,body.native-premium-host .bottom-nav{-webkit-backdrop-filter:blur(26px) saturate(165%)!important;backdrop-filter:blur(26px) saturate(165%)!important}
-          body.native-premium-host .card-item,body.native-premium-host .overview,body.native-premium-host .rollover-summary,body.native-premium-host .statement-row,body.native-premium-host .loan-card,body.native-premium-host .loan-overview,body.native-premium-host .data-card,body.native-premium-host .dao-service,body.native-premium-host dialog{-webkit-transform:translateZ(0);transform:translateZ(0)}
-        `;
-        document.head.appendChild(style);
-
-        let lastTheme = '';
-        const reportTheme = () => {
-          const theme = (document.body.dataset.theme || 'glass').toLowerCase();
-          if (theme === lastTheme) return;
-          lastTheme = theme;
-          send({type:'theme', theme});
-        };
-        reportTheme();
-        new MutationObserver(reportTheme).observe(document.body, {attributes:true, attributeFilter:['data-theme']});
-
-        const hapticSelector = '.bottom-nav button,.theme-choice,.close-button,.primary-button,.secondary-button,.loan-action,.dao-service,.shopping-add,.shopping-visit,.shopping-back';
-        document.addEventListener('click', (event) => {
-          const node = event.target instanceof Element ? event.target.closest(hapticSelector) : null;
-          if (!node) return;
-          const style = node.matches('.dao-nav-button') ? 'dao' : node.matches('.primary-button,.dao-service') ? 'soft' : 'selection';
-          send({type:'haptic', style});
-        }, {passive:true});
-      };
-
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install, {once:true});
-      else install();
-    })();
-    """#
 }
