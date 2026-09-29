@@ -53,14 +53,40 @@ final class BackupFolderStore {
             }
         }
 
-        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("QuanLyKhachNo", isDirectory: true)
-            .appendingPathComponent("Media", isDirectory: true)
+        let base = localMediaRoot()
             .appendingPathComponent(safeId, isDirectory: true)
         try fm.createDirectory(at: base, withIntermediateDirectories: true)
         let url = base.appendingPathComponent(name)
         try data.write(to: url, options: .atomic)
         return ["ref": url.path, "storage": "local", "name": name]
+    }
+
+
+    func loadMedia(ref: String, storage: String) throws -> Data {
+        if storage == "drive" {
+            guard ref.hasPrefix("Media/"), !ref.contains("..") else {
+                throw NSError(domain: "QuanLyKhachNo", code: 45,
+                              userInfo: [NSLocalizedDescriptionKey: "Đường dẫn ảnh Drive không hợp lệ."])
+            }
+            return try withAppFolder { root in
+                let url = root.appendingPathComponent(ref).standardizedFileURL
+                let allowedRoot = root.standardizedFileURL.path + "/"
+                guard url.path.hasPrefix(allowedRoot) else {
+                    throw NSError(domain: "QuanLyKhachNo", code: 46,
+                                  userInfo: [NSLocalizedDescriptionKey: "Không được phép đọc ảnh ngoài thư mục ứng dụng."])
+                }
+                return try Data(contentsOf: url)
+            }
+        }
+
+        let root = localMediaRoot().standardizedFileURL
+        let url = URL(fileURLWithPath: ref).standardizedFileURL
+        let allowedRoot = root.path + "/"
+        guard url.path.hasPrefix(allowedRoot) else {
+            throw NSError(domain: "QuanLyKhachNo", code: 47,
+                          userInfo: [NSLocalizedDescriptionKey: "Đường dẫn ảnh cục bộ không hợp lệ."])
+        }
+        return try Data(contentsOf: url)
     }
 
     private func withAppFolder<T>(_ body: (URL) throws -> T) throws -> T {
@@ -70,6 +96,12 @@ final class BackupFolderStore {
         let root = folder.appendingPathComponent("QuanLyKhachNo", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         return try body(root)
+    }
+
+    private func localMediaRoot() -> URL {
+        fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("QuanLyKhachNo", isDirectory: true)
+            .appendingPathComponent("Media", isDirectory: true)
     }
 
     private func resolveFolder() throws -> URL {
