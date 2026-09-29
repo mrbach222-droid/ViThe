@@ -207,8 +207,8 @@ struct ViTheWidgetRootView: View {
                     }
                     Spacer()
                 } else {
-                    ForEach(Array(entry.snapshot.upcoming.prefix(2).enumerated()), id: \.offset) { _, card in
-                        cardRow(card)
+                    ForEach(Array(entry.snapshot.upcoming.prefix(3)), id: \.self) { card in
+                        compactCardRow(card)
                     }
                     Spacer(minLength: 0)
                 }
@@ -281,7 +281,7 @@ struct ViTheWidgetRootView: View {
                 Spacer()
             } else {
                 VStack(spacing: 6) {
-                    ForEach(Array(entry.snapshot.upcoming.prefix(8)), id: .self) { card in
+                    ForEach(Array(entry.snapshot.upcoming.prefix(8)), id: \.self) { card in
                         largeCardRow(card)
                     }
                 }
