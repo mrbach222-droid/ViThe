@@ -22,7 +22,7 @@ final class StateStore {
 
     func loadObject() throws -> [String: Any] {
         guard fm.fileExists(atPath: url.path) else {
-            return [
+            let initial: [String: Any] = [
                 "version": 1,
                 "cards": [],
                 "loans": [],
@@ -37,12 +37,15 @@ final class StateStore {
                     "reminderIntervalHours": 2
                 ]
             ]
+            ViTheWidgetShared.write(from: initial)
+            return initial
         }
         let data = try Data(contentsOf: url)
         let obj = try JSONSerialization.jsonObject(with: data)
         guard let dict = obj as? [String: Any] else {
             throw NSError(domain: "ViThe", code: 10, userInfo: [NSLocalizedDescriptionKey: "Dữ liệu thẻ không hợp lệ."])
         }
+        ViTheWidgetShared.write(from: dict)
         return dict
     }
 
@@ -56,6 +59,7 @@ final class StateStore {
         } else {
             try fm.moveItem(at: tmp, to: url)
         }
+        ViTheWidgetShared.write(from: object)
     }
 
     func exportData(_ object: [String: Any]) throws -> URL {
