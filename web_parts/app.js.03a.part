@@ -5,7 +5,11 @@
     $('quick-pay-dialog').showModal();
     setTimeout(()=>$('quick-pay-amount').focus(),80);
   }
-  function closeQuickPayment() {if($('quick-pay-dialog').open)$('quick-pay-dialog').close();quickPaymentID=null;}
+  function closeQuickPayment(returnToPending=false) {
+    if($('quick-pay-dialog').open)$('quick-pay-dialog').close();
+    quickPaymentID=null;
+    if(returnToPending)setTimeout(()=>openPendingDialog(),0);
+  }
   async function saveQuickPayment() {
     if(busy||!quickPaymentID)return;
     const audioReady=prepareCoinSound();
@@ -28,9 +32,9 @@
   $('close-pending').addEventListener('click',()=>$('pending-dialog').close());
   $('pending-dialog').addEventListener('cancel',e=>{e.preventDefault();$('pending-dialog').close();});
   $('pending-dialog-list').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;$('pending-dialog').close();quickPaymentID=b.dataset.id;renderQuickPayment(state.cards.find(c=>c.id===quickPaymentID));});
-  $('close-quick-pay').addEventListener('click',closeQuickPayment);
-  $('quick-pay-dialog').addEventListener('cancel',e=>{e.preventDefault();closeQuickPayment();});
-  $('quick-pay-dialog').addEventListener('click',e=>{if(e.target===$('quick-pay-dialog'))closeQuickPayment();});
+  $('close-quick-pay').addEventListener('click',()=>closeQuickPayment(true));
+  $('quick-pay-dialog').addEventListener('cancel',e=>{e.preventDefault();closeQuickPayment(true);});
+  $('quick-pay-dialog').addEventListener('click',e=>{if(e.target===$('quick-pay-dialog'))closeQuickPayment(true);});
   $('quick-pay-amount').addEventListener('blur',()=>{try{$('quick-pay-amount').value=Cards.format(Cards.parseMoney($('quick-pay-amount').value,'Số tiền thanh toán',false));}catch{}});
   $('quick-pay-amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void saveQuickPayment();}});
   $('quick-pay-submit').addEventListener('click',()=>void saveQuickPayment());
