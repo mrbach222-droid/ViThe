@@ -73,8 +73,7 @@ struct ViTheWidgetRootView: View {
     let entry: ViTheWidgetEntry
 
     var body: some View {
-        ZStack {
-            ViTheWidgetBackground()
+        Group {
             switch family {
             case .systemSmall:
                 small
@@ -82,7 +81,7 @@ struct ViTheWidgetRootView: View {
                 medium
             }
         }
-        .widgetURL(URL(string: "vithe://home"))
+        .vitheWidgetBackground()
     }
 
     private var small: some View {
@@ -284,5 +283,19 @@ struct ViTheSummaryWidget: Widget {
 struct ViTheWidgetBundle: WidgetBundle {
     var body: some Widget {
         ViTheSummaryWidget()
+    }
+}
+
+
+private extension View {
+    @ViewBuilder
+    func vitheWidgetBackground() -> some View {
+        if #available(iOSApplicationExtension 17.0, *) {
+            self.containerBackground(for: .widget) {
+                ViTheWidgetBackground()
+            }
+        } else {
+            self.background(ViTheWidgetBackground())
+        }
     }
 }
