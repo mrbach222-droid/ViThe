@@ -13,7 +13,7 @@
       <div class="brand-wrap">
         <img class="brand-logo" src="logo.png" alt="Quản Lý Khách Nợ">
         <div>
-          <div class="eyebrow">QUẢN LÝ THỰC ĐỊA</div>
+          <div class="eyebrow">KHÔNG LÀM MÀ ĐÒI CÓ ĂN, CHỈ CÓ ĂN CỨT</div>
           <h1>Quản Lý Khách Nợ</h1>
         </div>
       </div>
@@ -52,12 +52,13 @@
         </div>
 
         <div class="data-card">
-          <h3>Google Drive</h3>
-          <p>Google Drive trên iPhone không cho ứng dụng chọn trực tiếp một thư mục ở chế độ này. Bấm nút dưới để tạo bản sao lưu rồi chọn Drive ở màn hình lưu của iOS.</p>
-          <div class="button-grid single">
-            <button class="primary" id="backupToDrive">Sao lưu lên Google Drive</button>
+          <h3>Sao lưu & khôi phục</h3>
+          <p>Bản sao lưu mới bao gồm dữ liệu khách hàng và ảnh đã lưu. Khi sao lưu, chọn Google Drive trong bảng chia sẻ của iOS. Khi khôi phục, chọn file backup từ Drive.</p>
+          <div class="button-grid">
+            <button class="primary" id="backupToDrive">☁️ Sao lưu</button>
+            <button class="secondary" id="restoreFromDrive">↻ Khôi phục</button>
           </div>
-          <div class="data-status" id="driveStatus">Bản sao lưu sẽ được chọn nơi lưu khi bạn bấm nút.</div>
+          <div class="data-status" id="driveStatus">Sẵn sàng sao lưu hoặc khôi phục.</div>
         </div>
 
         <div class="data-card">
@@ -162,6 +163,16 @@
       <div id="imageViewerStatus" class="image-viewer-status">Đang tải ảnh…</div>
     </div>
   </dialog>
+
+  <div id="transferOverlay" class="transfer-overlay hidden" aria-live="polite">
+    <div class="transfer-card">
+      <div class="transfer-spinner"></div>
+      <h3 id="transferTitle">Đang xử lý dữ liệu</h3>
+      <div class="transfer-track"><div id="transferBar" class="transfer-bar"></div></div>
+      <strong id="transferPercent">0%</strong>
+      <p id="transferDetail">Vui lòng chờ…</p>
+    </div>
+  </div>
 
   <div id="toast" class="toast"></div>
   <script src="app.js"></script>
