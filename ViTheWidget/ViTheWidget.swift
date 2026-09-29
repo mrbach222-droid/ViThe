@@ -1,3 +1,4 @@
+// V1.73.6 · all-pending widget build
 import WidgetKit
 import SwiftUI
 
