@@ -55,7 +55,7 @@ struct RootView: View {
             return match && state
         })
     }
-    var body: some View {
+    private var navigation: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
@@ -87,6 +87,9 @@ struct RootView: View {
             .navigationTitle("Quay lại").toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { id in CustomerDetail(id: id) }
         }
+    }
+    var body: some View {
+        navigation
         .disabled(drive.busy || !store.ready)
         .overlay(alignment: .top) { if drive.busy { HStack { ProgressView(); Text(drive.status).font(.caption) }.padding().background(.regularMaterial, in: Capsule()).padding(.top, 4) } }
         .sheet(isPresented: $add) { CustomerEditor(customer: Customer(), isNew: true) }

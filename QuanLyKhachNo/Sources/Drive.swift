@@ -68,7 +68,18 @@ private struct OAuthToken: Decodable { var access_token: String; var refresh_tok
             guard params.first(where: { $0.name == "state" })?.value == state, let code = params.first(where: { $0.name == "code" })?.value else { throw AppError.message("Google chưa cấp quyền hoặc phiên đăng nhập không hợp lệ.") }
             let token = try await exchange(["client_id": clientID, "code": code, "code_verifier": verifier, "redirect_uri": redirect, "grant_type": "authorization_code"])
             guard let refresh = token.refresh_token else { throw AppError.message("Google chưa cấp quyền đồng bộ lâu dài. Hãy kết nối lại.") }
-            try SecureToken.write(refresh); accessToken = token.access_token; expiry = Date().addingTimeInterval(token.expires_in - 60); connected = true; status = "Đã kết nối Google Drive"
+            accessToken = token.access_token; expiry = Date().addingTimeInterval(token.expires_in - 60)
+            let identityData = try await request(URL(string: "https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)")!)
+            let identity = try JSONSerialization.jsonObject(with: identityData) as? [String: Any]
+            guard let user = identity?["user"] as? [String: Any], let account = user["permissionId"] as? String else { throw AppError.message("Không xác định được tài khoản Drive.") }
+            if let previous = UserDefaults.standard.string(forKey: "driveAccount"), previous != account {
+                accessToken = nil; expiry = .distantPast
+                throw AppError.message("Hồ sơ trên máy đang gắn với tài khoản Google khác. Hãy đăng nhập lại đúng tài khoản cũ để bảo đảm ảnh đã đồng bộ vẫn truy cập được.")
+            }
+            try SecureToken.write(refresh)
+            UserDefaults.standard.set(account, forKey: "driveAccount")
+            UserDefaults.standard.set(user["emailAddress"] as? String, forKey: "driveEmail")
+            connected = true; status = "Đã kết nối Google Drive"
         } catch { self.error = error.localizedDescription }
         session = nil
     }

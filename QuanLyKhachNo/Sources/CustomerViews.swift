@@ -118,7 +118,6 @@ struct VisitEditor: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var camera = false
     @State private var exit = false
-    @State private var saved = false
     @State private var loadingPhotos = false
     @State private var error: String?
     @State private var createAppointment = false
@@ -143,7 +142,7 @@ struct VisitEditor: View {
         }.interactiveDismissDisabled()
         .sheet(isPresented: $camera) { CameraPicker { image in append(image) } }
         .onChange(of: picks) { items in Task { loadingPhotos = true; defer { loadingPhotos = false }; for item in items { do { guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { throw AppError.message("Không đọc được ảnh đã chọn.") }; append(image) } catch { self.error = error.localizedDescription } }; picks = [] } }
-        .confirmationDialog("Lưu nội dung trước khi quay lại?", isPresented: $exit, titleVisibility: .visible) { Button("Lưu và quay lại") { save() }.disabled(note.isEmpty || loadingPhotos || (createAppointment && appointment.date <= Date())); Button("Bỏ thay đổi", role: .destructive) { dismiss() }; Button("Tiếp tục nhập", role: .cancel) {} }
+        .confirmationDialog("Lưu nội dung trước khi quay lại?", isPresented: $exit, titleVisibility: .visible) { Button("Lưu và quay lại") { save() }.disabled(note.isEmpty || loadingPhotos || (createAppointment && appointment.date <= Date())); Button("Bỏ thay đổi", role: .destructive) { for p in photos { try? FileManager.default.removeItem(at: store.photos.appendingPathComponent(p.filename)); try? FileManager.default.removeItem(at: store.photos.appendingPathComponent(p.thumbname)) }; dismiss() }; Button("Tiếp tục nhập", role: .cancel) {} }
         .alert("Thông báo", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("Đóng", role: .cancel) {} } message: { Text(error ?? "") }
     }
     func append(_ image: UIImage) { guard photos.count < 12 else { return }; do { photos.append(try store.storeImage(image)) } catch { self.error = error.localizedDescription } }
@@ -152,7 +151,7 @@ struct VisitEditor: View {
         guard var c = store.customer(customerID) else { return }
         c.visits.append(Visit(outcome: outcome, note: note.trimmingCharacters(in: .whitespacesAndNewlines), location: location.point, photos: photos))
         if createAppointment { c.appointments.append(appointment); if appointment.kind == .payment { c.status = .promise } }
-        if store.save(c) { saved = true; if createAppointment { Task { await store.requestNotifications() } }; dismiss() } else { error = store.error; store.error = nil }
+        if store.save(c) { if createAppointment { Task { await store.requestNotifications() } }; dismiss() } else { error = store.error; store.error = nil }
     }
 }
 struct AppointmentFields: View {
