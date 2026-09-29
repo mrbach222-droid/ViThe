@@ -242,7 +242,6 @@
   function openAddCustomer() {
     haptic("soft");
     customerDialogReturnToDetail = false;
-    customerDialogReturnToDetail = false;
     currentCustomerId = null;
     $("customerDialogTitle").textContent = "Thêm khách hàng";
     $("customerId").value = "";
@@ -305,13 +304,39 @@
       const location = (e.lat != null && e.lon != null)
         ? `<button class="event-location" data-lat="${e.lat}" data-lon="${e.lon}">📍 ${Number(e.lat).toFixed(5)}, ${Number(e.lon).toFixed(5)} · Chỉ đường</button>`
         : "";
-      const image = e.thumbnail ? `<img src="${e.thumbnail}" alt="Ảnh tác động">` : "";
+      const image = e.thumbnail ? `<button type="button" class="event-image-button" data-event-id="${esc(e.id)}"><img src="${e.thumbnail}" alt="Ảnh tác động"></button>` : "";
       return `<article class="event">
         <div class="event-head"><span>${esc(when)}</span><span>${esc(e.status || "")}</span></div>
         <div class="event-content">${esc(e.content || "").replace(/\n/g,"<br>")}</div>
         ${location}${image}
       </article>`;
     }).join("");
+  }
+
+  async function openEventImage(eventId) {
+    const c = state.customers.find(x => x.id === currentCustomerId);
+    const record = c?.events?.find(x => x.id === eventId);
+    if (!record?.thumbnail) return;
+
+    $("imageViewer").src = record.thumbnail;
+    $("imageViewerStatus").textContent = record.imageRef ? "Đang tải bản ảnh nét…" : "Đang xem bản ảnh nhẹ.";
+    if (!$("imageDialog").open) $("imageDialog").showModal();
+
+    if (!record.imageRef) return;
+    try {
+      const result = await Native.call("loadMedia", {
+        ref: record.imageRef,
+        storage: record.imageStorage || "local"
+      });
+      if (result?.dataUrl) {
+        $("imageViewer").src = result.dataUrl;
+        $("imageViewerStatus").textContent = "Ảnh chất lượng đầy đủ đã lưu.";
+      } else {
+        $("imageViewerStatus").textContent = "Đang xem bản ảnh nhẹ.";
+      }
+    } catch {
+      $("imageViewerStatus").textContent = "Không tải được bản nét, đang hiển thị bản ảnh nhẹ.";
+    }
   }
 
   function refreshDetailIfOpen() {
@@ -337,6 +362,7 @@
     $("photoPreview").innerHTML = "";
     $("actionPhoto").value = "";
     actionDialogReturnToDetail = $("detailDialog").open;
+    Native.call("warmLocation").catch(() => {});
     if ($("detailDialog").open) $("detailDialog").close();
     if (!$("actionDialog").open) $("actionDialog").showModal();
   }
@@ -428,7 +454,6 @@
     c.events.push(record);
 
     actionDialogReturnToDetail = false;
-    actionDialogReturnToDetail = false;
     $("actionDialog").close();
     await saveState("Đã lưu lịch sử tác động");
     openCustomer(c.id);
@@ -448,11 +473,7 @@
       else $("notificationStatus").textContent = `Đã lên lịch: ${s.scheduled || 0}${s.nextReminder ? " · Lần tới: " + s.nextReminder : ""}`;
     } catch { $("notificationStatus").textContent = "Chưa đọc được trạng thái thông báo."; }
 
-    try {
-      const d = await Native.call("driveStatus");
-      if (d?.__webFallback) $("driveStatus").textContent = "Chỉ khả dụng trong app iOS.";
-      else $("driveStatus").textContent = d.configured ? `Đã chọn Drive: ${d.name || "thư mục"}` : "Chưa chọn thư mục Google Drive.";
-    } catch { $("driveStatus").textContent = "Chưa chọn thư mục Google Drive."; }
+    $("driveStatus").textContent = "Bấm “Sao lưu lên Google Drive”, sau đó chọn Drive trong màn hình lưu của iOS.";
   }
 
   window.DebtApp = {
@@ -497,6 +518,12 @@
       return;
     }
 
+    const photo = e.target.closest(".event-image-button");
+    if (photo?.dataset.eventId) {
+      openEventImage(photo.dataset.eventId);
+      return;
+    }
+
     const loc = e.target.closest(".event-location");
     if (loc) {
       try { await Native.call("openMaps",{lat:Number(loc.dataset.lat),lon:Number(loc.dataset.lon)}); }
@@ -508,7 +535,6 @@
     if (nav) changePage(nav.dataset.page);
   });
 
-  $("quickAdd").addEventListener("click", openAddCustomer);
   $("addCustomerNav").addEventListener("click", openAddCustomer);
   $("searchInput").addEventListener("input", renderCustomers);
   $("filterButton").addEventListener("click", () => $("statusFilter").classList.toggle("hidden"));
@@ -564,19 +590,14 @@
     } catch { toast("Không tạo được thông báo thử."); }
   });
 
-  $("chooseDrive").addEventListener("click", async () => {
+  $("backupToDrive").addEventListener("click", async () => {
     try {
-      const r = await Native.call("chooseBackupFolder");
-      if (!r?.cancelled) toast("Đã chọn thư mục lưu trên Drive.");
-    } catch { toast("Chưa chọn được thư mục Drive."); }
-    refreshDataStatus();
-  });
-
-  $("backupNow").addEventListener("click", async () => {
-    try {
-      const r = await Native.call("backupNow");
-      toast(r?.name ? `Đã sao lưu: ${r.name}` : "Đã sao lưu.");
-    } catch { toast("Sao lưu thất bại. Hãy chọn lại thư mục Drive."); }
+      const r = await Native.call("exportDriveBackup");
+      if (r?.cancelled) return;
+      toast(r?.saved ? "Đã lưu bản sao lưu." : "Chọn Google Drive để lưu bản sao.");
+    } catch {
+      toast("Không mở được màn hình sao lưu.");
+    }
   });
 
   $("exportCSV").addEventListener("click", async () => {
