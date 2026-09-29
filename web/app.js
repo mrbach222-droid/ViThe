@@ -46,7 +46,7 @@
           if (!this.pending.has(id)) return;
           this.pending.delete(id);
           reject(new Error("Native timeout"));
-        }, 25000);
+        }, 180000);
       });
     },
     receive(message) {
@@ -69,6 +69,20 @@
     clearTimeout(toast.timer);
     toast.timer = setTimeout(() => el.classList.remove("show"), 2300);
   }
+  function showTransfer(title, percent = 0, detail = "") {
+    const overlay = $("transferOverlay");
+    $("transferTitle").textContent = title || "Đang xử lý dữ liệu";
+    $("transferPercent").textContent = `${Math.max(0, Math.min(100, Number(percent) || 0))}%`;
+    $("transferBar").style.width = `${Math.max(0, Math.min(100, Number(percent) || 0))}%`;
+    $("transferDetail").textContent = detail || "Vui lòng chờ…";
+    overlay.classList.remove("hidden");
+  }
+
+  function hideTransfer(delay = 0) {
+    clearTimeout(hideTransfer.timer);
+    hideTransfer.timer = setTimeout(() => $("transferOverlay").classList.add("hidden"), delay);
+  }
+
 
   function fillStatusSelect(select, value) {
     select.innerHTML = STATUS.map(s => `<option${s===value?" selected":""}>${s}</option>`).join("");
@@ -473,7 +487,7 @@
       else $("notificationStatus").textContent = `Đã lên lịch: ${s.scheduled || 0}${s.nextReminder ? " · Lần tới: " + s.nextReminder : ""}`;
     } catch { $("notificationStatus").textContent = "Chưa đọc được trạng thái thông báo."; }
 
-    $("driveStatus").textContent = "Bấm “Sao lưu lên Google Drive”, sau đó chọn Drive trong màn hình lưu của iOS.";
+    $("driveStatus").textContent = "Sao lưu: chọn Google Drive trong bảng chia sẻ iOS · Khôi phục: chọn file backup từ Drive.";
   }
 
   window.DebtApp = {
@@ -483,6 +497,14 @@
         return;
       }
       openCustomer(id);
+    },
+    nativeTransferProgress(payload = {}) {
+      showTransfer(
+        payload.title || (payload.kind === "restore" ? "Khôi phục dữ liệu" : "Đang sao lưu"),
+        payload.percent || 0,
+        payload.detail || ""
+      );
+      if (Number(payload.percent) >= 100) hideTransfer(1100);
     }
   };
 
@@ -591,12 +613,49 @@
   });
 
   $("backupToDrive").addEventListener("click", async () => {
+    showTransfer("Đang sao lưu", 0, "Đang chuẩn bị dữ liệu khách hàng và ảnh…");
     try {
       const r = await Native.call("exportDriveBackup");
-      if (r?.cancelled) return;
-      toast(r?.saved ? "Đã lưu bản sao lưu." : "Chọn Google Drive để lưu bản sao.");
+      if (r?.cancelled) {
+        hideTransfer(250);
+        return;
+      }
+      showTransfer("Sao lưu thành công", 100, "Bản sao lưu đã được gửi tới nơi bạn chọn.");
+      $("driveStatus").textContent = "Đã sao lưu thành công.";
+      toast("Đã sao lưu thành công.");
+      hideTransfer(1200);
     } catch {
-      toast("Không mở được màn hình sao lưu.");
+      hideTransfer(150);
+      toast("Sao lưu chưa thành công.");
+    }
+  });
+
+  $("restoreFromDrive").addEventListener("click", async () => {
+    showTransfer("Khôi phục dữ liệu", 0, "Chọn file backup từ Google Drive…");
+    try {
+      const r = await Native.call("restoreDriveBackup");
+      if (r?.cancelled) {
+        hideTransfer(250);
+        return;
+      }
+
+      if (r?.restored && r.state) {
+        state = r.state;
+        if (!Array.isArray(state.customers)) state.customers = [];
+        if (!state.settings) state.settings = emptyState().settings;
+        renderAll();
+        showTransfer(
+          "Khôi phục thành công",
+          100,
+          `Đã khôi phục ${r.customers || state.customers.length} khách hàng${r.media ? " và " + r.media + " ảnh" : ""}.`
+        );
+        $("driveStatus").textContent = "Đã khôi phục dữ liệu thành công.";
+        toast("Khôi phục thành công.");
+        hideTransfer(1400);
+      }
+    } catch {
+      hideTransfer(150);
+      toast("Khôi phục thất bại. Kiểm tra lại file backup.");
     }
   });
 
