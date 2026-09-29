@@ -54,7 +54,6 @@ enum ViTheWidgetShared {
     private static func makeSnapshot(from object: [String: Any], now: Date = Date()) -> ViTheWidgetSnapshot {
         let cards = object["cards"] as? [[String: Any]] ?? []
         let totalDebt = cards.reduce(0) { $0 + int($1["debt"]) }
-        var remainingTotal = 0
         var pending: [ViTheWidgetCard] = []
 
         for card in cards {
@@ -62,7 +61,6 @@ enum ViTheWidgetShared {
             let payments = card["payments"] as? [[String: Any]] ?? []
             let paid = payments.reduce(0) { $0 + max(0, int($1["amount"])) }
             let remaining = max(0, cycleDebt - paid)
-            remainingTotal += remaining
 
             guard remaining > 0, cycleDebt > 0 else { continue }
             let statement = cycleStatement(card: card, now: now)
@@ -86,17 +84,22 @@ enum ViTheWidgetShared {
             return $0.bank.localizedStandardCompare($1.bank) == .orderedAscending
         }
 
+        // The widget shows at most 2 upcoming cards. Keep the summary total
+        // consistent with exactly those visible cards so the numbers never disagree.
+        let upcoming = Array(pending.prefix(2))
+        let visibleUpcomingTotal = upcoming.reduce(0) { $0 + $1.amount }
+
         let settings = object["settings"] as? [String: Any] ?? [:]
         let hideAmounts = (settings["hideAmounts"] as? Bool) == true
 
         return ViTheWidgetSnapshot(
             updatedAt: Date(),
             totalDebt: totalDebt,
-            totalRemaining: remainingTotal,
+            totalRemaining: visibleUpcomingTotal,
             pendingCount: pending.count,
             totalCards: cards.count,
             hideAmounts: hideAmounts,
-            upcoming: Array(pending.prefix(3))
+            upcoming: upcoming
         )
     }
 
