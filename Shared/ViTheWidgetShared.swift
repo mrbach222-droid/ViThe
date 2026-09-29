@@ -31,8 +31,8 @@ struct ViTheWidgetSnapshot: Codable, Hashable {
 
 enum ViTheWidgetShared {
     static let appGroup = "group.sadas.tarikuzunn.com"
-    static let snapshotKey = "widget.snapshot.v4"
-    static let pageKey = "widget.medium.page.v1"
+    static let snapshotKey = "widget.snapshot.v6"
+    static let pageKey = "widget.medium.page.v2"
     static let mediumPageSize = 2
 
     static func read() -> ViTheWidgetSnapshot {
@@ -55,7 +55,7 @@ enum ViTheWidgetShared {
             defaults.set(max(0, pageCount - 1), forKey: pageKey)
         }
         defaults.synchronize()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV4")
+        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV6")
     }
 
 
@@ -71,7 +71,7 @@ enum ViTheWidgetShared {
         let clamped = min(max(0, page), pageCount - 1)
         defaults.set(clamped, forKey: pageKey)
         defaults.synchronize()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV4")
+        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV6")
     }
 
     static func shiftMediumPage(by delta: Int) {
