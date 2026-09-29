@@ -17,7 +17,6 @@
           <h1>Quản Lý Khách Nợ</h1>
         </div>
       </div>
-      <button class="icon-btn" id="quickAdd" aria-label="Thêm khách">＋</button>
     </header>
 
     <main>
@@ -54,12 +53,11 @@
 
         <div class="data-card">
           <h3>Google Drive</h3>
-          <p>Chọn một thư mục trong Google Drive qua ứng dụng Files. Ảnh mới sẽ ưu tiên lưu vào Drive để giảm dung lượng trên máy.</p>
-          <div class="button-grid">
-            <button class="primary" id="chooseDrive">Chọn thư mục Drive</button>
-            <button class="secondary" id="backupNow">Sao lưu ngay</button>
+          <p>Google Drive trên iPhone không cho ứng dụng chọn trực tiếp một thư mục ở chế độ này. Bấm nút dưới để tạo bản sao lưu rồi chọn Drive ở màn hình lưu của iOS.</p>
+          <div class="button-grid single">
+            <button class="primary" id="backupToDrive">Sao lưu lên Google Drive</button>
           </div>
-          <div class="data-status" id="driveStatus">Chưa kiểm tra…</div>
+          <div class="data-status" id="driveStatus">Bản sao lưu sẽ được chọn nơi lưu khi bạn bấm nút.</div>
         </div>
 
         <div class="data-card">
@@ -155,6 +153,14 @@
       <label>Ngày giờ hẹn tiếp<input id="actionNextAt" type="datetime-local"></label>
       <button type="submit" class="primary wide">Lưu vào lịch sử</button>
     </form>
+  </dialog>
+
+  <dialog id="imageDialog" class="modal image-modal">
+    <div class="image-viewer-card">
+      <button class="close-btn image-close" type="button" data-close="imageDialog">×</button>
+      <img id="imageViewer" alt="Ảnh tác động">
+      <div id="imageViewerStatus" class="image-viewer-status">Đang tải ảnh…</div>
+    </div>
   </dialog>
 
   <div id="toast" class="toast"></div>
