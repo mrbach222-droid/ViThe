@@ -31,7 +31,7 @@ struct ViTheWidgetSnapshot: Codable, Hashable {
 
 enum ViTheWidgetShared {
     static let appGroup = "group.sadas.tarikuzunn.com"
-    static let snapshotKey = "widget.snapshot.v2"
+    static let snapshotKey = "widget.snapshot.v3"
 
     static func read() -> ViTheWidgetSnapshot {
         guard let defaults = UserDefaults(suiteName: appGroup),
@@ -48,7 +48,7 @@ enum ViTheWidgetShared {
               let data = try? JSONEncoder().encode(snapshot) else { return }
         defaults.set(data, forKey: snapshotKey)
         defaults.synchronize()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV2")
+        WidgetCenter.shared.reloadTimelines(ofKind: "ViTheSummaryWidgetV3")
     }
 
     private static func makeSnapshot(from object: [String: Any], now: Date = Date()) -> ViTheWidgetSnapshot {
@@ -84,10 +84,9 @@ enum ViTheWidgetShared {
             return $0.bank.localizedStandardCompare($1.bank) == .orderedAscending
         }
 
-        // The widget shows at most 2 upcoming cards. Keep the summary total
-        // consistent with exactly those visible cards so the numbers never disagree.
-        let upcoming = Array(pending.prefix(2))
-        let visibleUpcomingTotal = upcoming.reduce(0) { $0 + $1.amount }
+        // "Còn phải đáo" always reflects ALL currently pending cards,
+        // independent of how many rows a particular widget size can display.
+        let allPendingTotal = pending.reduce(0) { $0 + $1.amount }
 
         let settings = object["settings"] as? [String: Any] ?? [:]
         let hideAmounts = (settings["hideAmounts"] as? Bool) == true
@@ -95,11 +94,11 @@ enum ViTheWidgetShared {
         return ViTheWidgetSnapshot(
             updatedAt: Date(),
             totalDebt: totalDebt,
-            totalRemaining: visibleUpcomingTotal,
+            totalRemaining: allPendingTotal,
             pendingCount: pending.count,
             totalCards: cards.count,
             hideAmounts: hideAmounts,
-            upcoming: upcoming
+            upcoming: pending
         )
     }
 
