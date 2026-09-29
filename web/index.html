@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#eef7f5">
+  <title>Quản Lý Khách Nợ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">QUẢN LÝ THỰC ĐỊA</div>
+        <h1>Quản Lý Khách Nợ</h1>
+      </div>
+      <button class="icon-btn" id="quickAdd" aria-label="Thêm khách">＋</button>
+    </header>
+
+    <main>
+      <section class="page active" id="page-customers">
+        <div class="summary-grid">
+          <div class="summary-card"><span>Tổng khách</span><strong id="sumTotal">0</strong></div>
+          <div class="summary-card urgent"><span>Có hẹn hôm nay</span><strong id="sumToday">0</strong></div>
+          <div class="summary-card"><span>Có hứa hẹn</span><strong id="sumPromise">0</strong></div>
+        </div>
+        <div class="search-row">
+          <input id="searchInput" type="search" placeholder="Tìm mã KH hoặc tên khách…">
+          <button class="filter-btn" id="filterButton">Tất cả</button>
+        </div>
+        <div class="status-filter hidden" id="statusFilter"></div>
+        <div class="section-title"><span>Danh sách khách hàng</span><small id="visibleCount"></small></div>
+        <div class="customer-list" id="customerList"></div>
+      </section>
+
+      <section class="page" id="page-schedule">
+        <div class="section-title"><span>Lịch hẹn & hứa hẹn</span><small>Sắp xếp theo thời gian</small></div>
+        <div id="scheduleList" class="schedule-list"></div>
+      </section>
+
+      <section class="page" id="page-data">
+        <div class="data-card">
+          <h3>Thông báo nhắc lịch</h3>
+          <p>Nhắc trước 1 ngày, sáng cùng ngày và đúng giờ hẹn. Bấm thông báo sẽ mở đúng khách hàng.</p>
+          <div class="button-grid">
+            <button class="primary" id="enableNotifications">Bật thông báo</button>
+            <button class="secondary" id="testNotifications">Thử 4 thông báo</button>
+          </div>
+          <div class="data-status" id="notificationStatus">Đang kiểm tra…</div>
+        </div>
+
+        <div class="data-card">
+          <h3>Google Drive</h3>
+          <p>Chọn một thư mục trong Google Drive qua ứng dụng Files. Ảnh mới sẽ ưu tiên lưu vào Drive để giảm dung lượng trên máy.</p>
+          <div class="button-grid">
+            <button class="primary" id="chooseDrive">Chọn thư mục Drive</button>
+            <button class="secondary" id="backupNow">Sao lưu ngay</button>
+          </div>
+          <div class="data-status" id="driveStatus">Chưa kiểm tra…</div>
+        </div>
+
+        <div class="data-card">
+          <h3>Xuất dữ liệu</h3>
+          <p>Xuất danh sách gồm mã KH, tên, tình trạng, lịch hẹn, nội dung gần nhất và tọa độ.</p>
+          <div class="button-grid">
+            <button class="primary" id="exportCSV">Xuất Excel (CSV)</button>
+            <button class="secondary" id="exportJSON">Sao lưu JSON</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-page="customers"><span>👥</span><b>Khách hàng</b></button>
+      <button class="nav-btn" data-page="schedule"><span>📅</span><b>Lịch hẹn</b></button>
+      <button class="nav-btn add-nav" id="addCustomerNav"><span>＋</span><b>Thêm</b></button>
+      <button class="nav-btn" data-page="data"><span>☁️</span><b>Dữ liệu</b></button>
+    </nav>
+  </div>
+
+  <dialog id="customerDialog" class="modal">
+    <form method="dialog" class="modal-card" id="customerForm">
+      <div class="modal-head">
+        <button class="back-btn" value="cancel" type="button" data-close="customerDialog">‹</button>
+        <h2 id="customerDialogTitle">Thêm khách hàng</h2>
+        <button class="close-btn" value="cancel" type="button" data-close="customerDialog">×</button>
+      </div>
+      <input type="hidden" id="customerId">
+      <label>Mã khách hàng<input id="customerCode" required placeholder="VD: KH001"></label>
+      <label>Tên khách hàng<input id="customerName" required placeholder="Nguyễn Văn A"></label>
+      <label>Số điện thoại<input id="customerPhone" inputmode="tel" placeholder="09…"></label>
+      <label>Tình trạng
+        <select id="customerStatus"></select>
+      </label>
+      <label class="check-row"><input id="customerPriority" type="checkbox"><span>Ưu tiên gặp / xử lý trước</span></label>
+      <label>Loại hẹn tiếp theo
+        <select id="nextActionType">
+          <option value="">Chưa đặt lịch</option>
+          <option>Hứa hẹn đóng tiền</option>
+          <option>Hẹn gọi lại</option>
+          <option>Gặp trực tiếp</option>
+          <option>Cần tác động tiếp</option>
+        </select>
+      </label>
+      <label>Ngày giờ hẹn<input id="nextActionAt" type="datetime-local"></label>
+      <button type="submit" class="primary wide">Lưu khách hàng</button>
+    </form>
+  </dialog>
+
+  <dialog id="detailDialog" class="modal detail-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <button class="back-btn" type="button" data-close="detailDialog">‹</button>
+        <div class="detail-title"><h2 id="detailName">Khách hàng</h2><small id="detailCode"></small></div>
+        <button class="close-btn" type="button" data-close="detailDialog">×</button>
+      </div>
+      <div id="detailMeta" class="detail-meta"></div>
+      <div class="detail-actions">
+        <button class="primary" id="addAction">＋ Ghi nhận tác động</button>
+        <button class="secondary" id="editCustomer">Sửa khách</button>
+      </div>
+      <div class="timeline" id="timeline"></div>
+    </div>
+  </dialog>
+
+  <dialog id="actionDialog" class="modal">
+    <form method="dialog" class="modal-card" id="actionForm">
+      <div class="modal-head">
+        <button class="back-btn" type="button" data-close="actionDialog">‹</button>
+        <h2>Ghi nhận tác động</h2>
+        <button class="close-btn" type="button" data-close="actionDialog">×</button>
+      </div>
+      <label>Nội dung<textarea id="actionContent" rows="4" required placeholder="Nội dung trao đổi / tình trạng thực tế…"></textarea></label>
+      <div class="capture-grid">
+        <button type="button" class="secondary" id="captureLocation">📍 Lấy vị trí hiện tại</button>
+        <label class="photo-button">📷 Chụp / chọn ảnh<input id="actionPhoto" type="file" accept="image/*" capture="environment"></label>
+      </div>
+      <div id="locationPreview" class="location-preview">Chưa lấy tọa độ</div>
+      <div id="photoPreview" class="photo-preview"></div>
+      <label>Cập nhật tình trạng
+        <select id="actionStatus"></select>
+      </label>
+      <label>Loại hẹn tiếp theo
+        <select id="actionNextType">
+          <option value="">Không đặt lịch mới</option>
+          <option>Hứa hẹn đóng tiền</option>
+          <option>Hẹn gọi lại</option>
+          <option>Gặp trực tiếp</option>
+          <option>Cần tác động tiếp</option>
+        </select>
+      </label>
+      <label>Ngày giờ hẹn tiếp<input id="actionNextAt" type="datetime-local"></label>
+      <button type="submit" class="primary wide">Lưu vào lịch sử</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
