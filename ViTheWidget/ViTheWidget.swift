@@ -280,7 +280,7 @@ struct ViTheWidgetRootView: View {
                 Spacer()
             } else {
                 VStack(spacing: 6) {
-                    ForEach(Array(entry.snapshot.upcoming.prefix(8).enumerated()), id: .offset) { _, card in
+                    ForEach(Array(entry.snapshot.upcoming.prefix(8)), id: .self) { card in
                         largeCardRow(card)
                     }
                 }
