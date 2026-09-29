@@ -27,14 +27,15 @@ final class BackupFolderStore {
     }
 
     func backup(state: [String: Any]) throws -> URL {
-        let root = try appFolder()
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd_HHmmss"
-        let url = root.appendingPathComponent("backup_\(f.string(from: Date())).json")
-        let data = try JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys])
-        try data.write(to: url, options: .atomic)
-        return url
+        try withAppFolder { root in
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyy-MM-dd_HHmmss"
+            let url = root.appendingPathComponent("backup_\(f.string(from: Date())).json")
+            let data = try JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: url, options: .atomic)
+            return url
+        }
     }
 
     func saveMedia(_ data: Data, customerId: String) throws -> [String: Any] {
@@ -42,13 +43,14 @@ final class BackupFolderStore {
         let name = "IMG_\(Int(Date().timeIntervalSince1970))_\(UUID().uuidString.prefix(6)).jpg"
 
         if isConfigured {
-            let root = try appFolder()
-            let dir = root.appendingPathComponent("Media", isDirectory: true)
-                          .appendingPathComponent(safeId, isDirectory: true)
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let url = dir.appendingPathComponent(name)
-            try data.write(to: url, options: .atomic)
-            return ["ref": "Media/\(safeId)/\(name)", "storage": "drive", "name": name]
+            return try withAppFolder { root in
+                let dir = root.appendingPathComponent("Media", isDirectory: true)
+                              .appendingPathComponent(safeId, isDirectory: true)
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                let url = dir.appendingPathComponent(name)
+                try data.write(to: url, options: .atomic)
+                return ["ref": "Media/\(safeId)/\(name)", "storage": "drive", "name": name]
+            }
         }
 
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -61,13 +63,13 @@ final class BackupFolderStore {
         return ["ref": url.path, "storage": "local", "name": name]
     }
 
-    private func appFolder() throws -> URL {
+    private func withAppFolder<T>(_ body: (URL) throws -> T) throws -> T {
         let folder = try resolveFolder()
         let accessed = folder.startAccessingSecurityScopedResource()
         defer { if accessed { folder.stopAccessingSecurityScopedResource() } }
         let root = folder.appendingPathComponent("QuanLyKhachNo", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        return root
+        return try body(root)
     }
 
     private func resolveFolder() throws -> URL {
@@ -80,9 +82,7 @@ final class BackupFolderStore {
                           options: [.withoutUI],
                           relativeTo: nil,
                           bookmarkDataIsStale: &stale)
-        if stale {
-            try setFolder(url)
-        }
+        if stale { try setFolder(url) }
         return url
     }
 }
