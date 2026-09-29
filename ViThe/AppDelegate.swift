@@ -24,4 +24,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list, .sound])
     }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let customerId = response.notification.request.content.userInfo["customerId"] as? String,
+           let controller = window?.rootViewController as? WebBridgeViewController {
+            controller.openCustomerFromNotification(customerId)
+        }
+        completionHandler()
+    }
 }
