@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "city": "Hà Nội",
+  "updatedAt": "2026-10-01T00:20:00+07:00",
+  "plans": [
+    {
+      "id": "trend-dem-van-mieu-202610",
+      "title": "Đêm Văn Miếu → Café khu Quốc Tử Giám",
+      "category": "love",
+      "style": "trend",
+      "trend": true,
+      "trendRank": 1,
+      "trendBadge": "🔥 Phải rủ đi",
+      "timeOfDay": "evening",
+      "area": "Đống Đa",
+      "budgetMin": 300000,
+      "budgetMax": 900000,
+      "startMin": 1110,
+      "validFrom": "2026-09-09",
+      "validUntil": "2026-10-31",
+      "sourceLabel": "Văn Miếu / CityGuide",
+      "sourceUrl": "https://www.vanmieu.gov.vn/vi",
+      "brief": "Tour đêm 3D mapping ở Văn Miếu đang diễn ra trong tháng 10 — hợp một buổi hẹn có trải nghiệm chung rồi ngồi café nói chuyện.",
+      "prep": "Kiểm tra lịch tour đêm và vé trước khi đi; nên đến sớm 15 phút.",
+      "activities": [
+        "Đi tour đêm Văn Miếu, ưu tiên khu trình chiếu 3D mapping; dành thời gian chụp 2–3 tấm ảnh rồi xem trọn trải nghiệm.",
+        "Đi bộ sang một quán café gần Quốc Tử Giám, gọi đồ nhẹ và ngồi nói chuyện 45–60 phút."
+      ],
+      "stops": [
+        "trend-van-mieu-night",
+        "trend-cafe-quoc-tu-giam"
+      ]
+    },
+    {
+      "id": "trend-mot-ha-noi-trieu-buoc-tien",
+      "title": "Triển lãm phố đi bộ → Kem/đồ ngọt",
+      "category": "dating",
+      "style": "trend",
+      "trend": true,
+      "trendRank": 2,
+      "trendBadge": "🆕 Đang diễn ra",
+      "timeOfDay": "evening",
+      "area": "Hoàn Kiếm",
+      "budgetMin": 80000,
+      "budgetMax": 300000,
+      "startMin": 1080,
+      "validFrom": "2026-09-26",
+      "validUntil": "2026-10-18",
+      "sourceLabel": "Sở VH&TT Hà Nội",
+      "sourceUrl": "https://sovhtt.hanoi.gov.vn/",
+      "brief": "Triển lãm ảnh “Một Hà Nội. Triệu bước tiến” đang diễn ra ngay khu phố đi bộ — dễ rủ đi vì nhẹ nhàng, ít áp lực và có nhiều thứ để nói.",
+      "prep": "Ưu tiên tối cuối tuần khi phố đi bộ hoạt động; mang giày dễ đi và kiểm tra thời tiết.",
+      "activities": [
+        "Đi chậm qua khu trưng bày, mỗi người chọn 2 bức ảnh mình thích nhất rồi kể lý do; tranh thủ chụp vài tấm ở Hồ Gươm.",
+        "Kết bằng kem hoặc món ngọt gần phố cổ, ngồi 30–40 phút rồi về khi vẫn còn vui."
+      ],
+      "stops": [
+        "trend-trien-lam-dinh-tien-hoang",
+        "trend-dessert-hoan-kiem"
+      ]
+    },
+    {
+      "id": "trend-festival-thu-ha-noi-2026",
+      "title": "Festival Thu Hà Nội → Dạo Công viên Thống Nhất",
+      "category": "love",
+      "style": "trend",
+      "trend": true,
+      "trendRank": 3,
+      "trendBadge": "⏳ Sắp hot",
+      "timeOfDay": "afternoon",
+      "area": "Hai Bà Trưng",
+      "budgetMin": 100000,
+      "budgetMax": 500000,
+      "startMin": 930,
+      "validFrom": "2026-10-16",
+      "validUntil": "2026-10-18",
+      "sourceLabel": "Cổng TTĐT Chính phủ",
+      "sourceUrl": "https://thanglong.chinhphu.vn/",
+      "brief": "Festival Thu Hà Nội 2026 diễn ra 16–18/10 tại Công viên Thống Nhất với nhiều không gian di sản, làng nghề và trải nghiệm — đúng kiểu có sự kiện là phải rủ nhau đi.",
+      "prep": "Chỉ hiện trong app khi gần đến ngày diễn ra; kiểm tra lịch hoạt động cụ thể trước khi xuất phát.",
+      "activities": [
+        "Đi một vòng các không gian di sản/làng nghề, chọn 1 trải nghiệm thủ công hoặc khu check-in thay vì cố xem hết.",
+        "Dạo thêm một vòng công viên lúc chiều muộn, mua đồ uống nhẹ rồi ngồi nghỉ 30–45 phút."
+      ],
+      "stops": [
+        "trend-festival-thu-thong-nhat",
+        "trend-cong-vien-thong-nhat"
+      ]
+    }
+  ],
+  "venues": [
+    {
+      "id": "trend-van-mieu-night",
+      "name": "Đêm Văn Miếu — Văn Miếu Night Tour",
+      "type": "Tour đêm / 3D mapping",
+      "area": "Đống Đa",
+      "address": "58 Quốc Tử Giám, Hà Nội",
+      "spend": [
+        149000,
+        399000
+      ],
+      "tags": [
+        "trend",
+        "culture",
+        "evening",
+        "date"
+      ]
+    },
+    {
+      "id": "trend-cafe-quoc-tu-giam",
+      "name": "Café quanh Quốc Tử Giám",
+      "type": "Café",
+      "area": "Đống Đa",
+      "address": "Khu Quốc Tử Giám, Đống Đa, Hà Nội",
+      "spend": [
+        50000,
+        150000
+      ],
+      "tags": [
+        "cafe",
+        "date"
+      ]
+    },
+    {
+      "id": "trend-trien-lam-dinh-tien-hoang",
+      "name": "Triển lãm “Một Hà Nội. Triệu bước tiến”",
+      "type": "Triển lãm ảnh",
+      "area": "Hoàn Kiếm",
+      "address": "Phố đi bộ Đinh Tiên Hoàng, Hoàn Kiếm, Hà Nội",
+      "spend": [
+        0,
+        0
+      ],
+      "tags": [
+        "trend",
+        "exhibition",
+        "walking"
+      ]
+    },
+    {
+      "id": "trend-dessert-hoan-kiem",
+      "name": "Kem / đồ ngọt phố cổ",
+      "type": "Dessert",
+      "area": "Hoàn Kiếm",
+      "address": "Phố cổ Hà Nội, Hoàn Kiếm, Hà Nội",
+      "spend": [
+        30000,
+        100000
+      ],
+      "tags": [
+        "dessert",
+        "street",
+        "date"
+      ]
+    },
+    {
+      "id": "trend-festival-thu-thong-nhat",
+      "name": "Festival Thu Hà Nội 2026",
+      "type": "Festival / trải nghiệm",
+      "area": "Hai Bà Trưng",
+      "address": "Công viên Thống Nhất, Hà Nội",
+      "spend": [
+        0,
+        200000
+      ],
+      "tags": [
+        "trend",
+        "festival",
+        "workshop",
+        "culture"
+      ]
+    },
+    {
+      "id": "trend-cong-vien-thong-nhat",
+      "name": "Công viên Thống Nhất",
+      "type": "Đi dạo",
+      "area": "Hai Bà Trưng",
+      "address": "Công viên Thống Nhất, Hà Nội",
+      "spend": [
+        0,
+        50000
+      ],
+      "tags": [
+        "walking",
+        "outdoor"
+      ]
+    }
+  ]
+}
