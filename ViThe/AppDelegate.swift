@@ -24,4 +24,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler([.banner, .list, .sound])
     }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let info = response.notification.request.content.userInfo
+        if let planId = info["planId"] as? String {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                (self.window?.rootViewController as? WebBridgeViewController)?.openPlanFromNotification(planId)
+            }
+        }
+        completionHandler()
+    }
 }
