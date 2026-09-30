@@ -350,8 +350,24 @@
     state.appointments=state.appointments.filter(x=>x.id!==id); save(); renderAppointments(); renderNextDate(); toast("Đã hủy lịch.");
   }
 
-  function openDialog(id){ const d=$("#"+id); if(d?.showModal) d.showModal(); }
-  function closeDialog(id){ const d=$("#"+id); if(d?.open) d.close(); }
+  function syncNativeModalState(){
+    const open = !!document.querySelector("dialog[open]");
+    document.documentElement.classList.toggle("dialog-open",open);
+    try{ window.webkit?.messageHandlers?.visuals?.postMessage({type:"modal",open}); }catch(_){}
+  }
+  function openDialog(id){
+    const d=$("#"+id);
+    if(d?.showModal){
+      d.showModal();
+      requestAnimationFrame(syncNativeModalState);
+    }
+  }
+  function closeDialog(id){
+    const d=$("#"+id);
+    if(d?.open) d.close();
+    requestAnimationFrame(syncNativeModalState);
+  }
+  $("dialog").forEach(d=>d.addEventListener("close",syncNativeModalState));
 
   function switchTab(tab){
     $$(".page").forEach(p=>p.classList.toggle("active",p.dataset.page===tab));
