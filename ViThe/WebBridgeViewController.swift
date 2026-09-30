@@ -3,6 +3,15 @@ import WebKit
 import UserNotifications
 import CoreLocation
 
+final class HenDiWebView: WKWebView {
+    override var inputAssistantItem: UITextInputAssistantItem {
+        let item = super.inputAssistantItem
+        item.leadingBarButtonGroups = []
+        item.trailingBarButtonGroups = []
+        return item
+    }
+}
+
 final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, CLLocationManagerDelegate {
     private let ambientView = PremiumAmbientView()
     private var webView: WKWebView!
@@ -13,6 +22,10 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     private var pendingPlanId: String?
     private var lastKnownLocation: CLLocation?
     private var locationTimeoutWorkItem: DispatchWorkItem?
+    private var isModalOpen = false
+    private var isKeyboardOpen = false
+    private let appPink = appPink
+    private let modalDim = UIColor(red: 187.0/255.0, green: 147.0/255.0, blue: 148.0/255.0, alpha: 1.0)
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         lightStatusBar ? .lightContent : .darkContent
@@ -20,7 +33,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
+        view.backgroundColor = appPink
 
         ambientView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(ambientView)
@@ -41,15 +54,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         config.userContentController = controller
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
-        let web = WKWebView(frame: .zero, configuration: config)
+        let web = HenDiWebView(frame: .zero, configuration: config)
         web.translatesAutoresizingMaskIntoConstraints = false
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         web.isOpaque = true
-        web.backgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
-        web.underPageBackgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
-        web.scrollView.backgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
+        web.backgroundColor = appPink
+        web.underPageBackgroundColor = appPink
+        web.scrollView.backgroundColor = appPink
         web.alpha = 0
         web.scrollView.bounces = true
         web.scrollView.alwaysBounceVertical = true
@@ -66,6 +79,10 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         ])
         webView = web
 
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillChangeFrame(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidShow(_:)), name: UIResponder.keyboardDidShowNotification, object: nil)
+
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
         locationManager.distanceFilter = kCLDistanceFilterNone
@@ -79,6 +96,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     }
 
     deinit {
+        NotificationCenter.default.removeObserver(self)
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "hendi")
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "visuals")
     }
@@ -105,6 +123,10 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
             if type == "theme" { applyNativeTheme(body["theme"] as? String ?? "glass", animated: true) }
             if type == "haptic" { PremiumHaptics.fire(body["style"] as? String ?? "selection") }
+            if type == "modal" {
+                isModalOpen = body["open"] as? Bool ?? false
+                updateNativeBackdrop()
+            }
             return
         }
 
@@ -208,6 +230,58 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         default:
             reply(id: id, error: "Hành động native chưa được hỗ trợ: \(action)")
         }
+    }
+
+    @objc private func keyboardWillChangeFrame(_ note: Notification) {
+        guard let value = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
+        let screenFrame = value.cgRectValue
+        let localFrame = view.convert(screenFrame, from: nil)
+        let overlap = max(0, view.bounds.maxY - localFrame.minY)
+        let open = overlap > 80
+        isKeyboardOpen = open
+        updateNativeBackdrop()
+        clearKeyboardAssistantBars()
+
+        let visibleHeight = max(0, min(view.bounds.height, localFrame.minY))
+        let js = "window.HenDiNativeKeyboard && window.HenDiNativeKeyboard.set(\\(open ? \"true\" : \"false\"), \\(overlap), \\(visibleHeight));"
+        webView?.evaluateJavaScript(js)
+    }
+
+    @objc private func keyboardDidShow(_ note: Notification) {
+        isKeyboardOpen = true
+        clearKeyboardAssistantBars()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.clearKeyboardAssistantBars()
+        }
+        updateNativeBackdrop()
+    }
+
+    @objc private func keyboardWillHide(_ note: Notification) {
+        isKeyboardOpen = false
+        updateNativeBackdrop()
+        webView?.evaluateJavaScript("window.HenDiNativeKeyboard && window.HenDiNativeKeyboard.set(false, 0, window.innerHeight);")
+    }
+
+    private func updateNativeBackdrop() {
+        let color = isModalOpen ? modalDim : appPink
+        view.backgroundColor = color
+        webView?.backgroundColor = color
+        webView?.underPageBackgroundColor = color
+        webView?.scrollView.backgroundColor = color
+    }
+
+    private func clearKeyboardAssistantBars() {
+        guard let webView else { return }
+        func clear(_ responder: UIResponder) {
+            responder.inputAssistantItem.leadingBarButtonGroups = []
+            responder.inputAssistantItem.trailingBarButtonGroups = []
+        }
+        clear(webView)
+        func walk(_ view: UIView) {
+            clear(view)
+            view.subviews.forEach(walk)
+        }
+        walk(webView.scrollView)
     }
 
     private func warmLocationIfAllowed() {
