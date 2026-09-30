@@ -116,3 +116,15 @@ dialog::backdrop{background:rgba(15,38,41,.26);backdrop-filter:blur(8px)}
 .empty{padding:28px 15px;text-align:center;color:var(--muted);font-size:12px;background:rgba(255,255,255,.38);border-radius:20px}
 .hidden{display:none!important}
 @media(min-width:600px){main{max-width:620px;margin:auto}.topbar{max-width:650px;margin:auto}.bottom-nav{left:50%;right:auto;transform:translateX(-50%);width:620px}}
+
+
+/* iOS keyboard: never let fixed app chrome follow the visual viewport. */
+html.dialog-open .bottom-nav{visibility:hidden!important;pointer-events:none!important}
+html.dialog-open body{overscroll-behavior:none}
+#placeDialog[open],#scheduleDialog[open]{
+  position:fixed!important;
+  inset:0!important;
+  margin:auto!important;
+  max-height:min(84vh,760px)!important;
+  max-height:min(84svh,760px)!important;
+}
