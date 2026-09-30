@@ -264,7 +264,10 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     }
 
     private func updateNativeBackdrop() {
-        let color = isModalOpen ? modalDim : appPink
+        // While the keyboard is visible, force the entire native surface behind WKWebView
+        // to the modal dim color as well. This covers the Home Indicator / safe-area strip
+        // during WebKit's one-frame viewport resize even if modal state arrives slightly later.
+        let color = (isModalOpen || isKeyboardOpen) ? modalDim : appPink
         view.backgroundColor = color
         webView?.backgroundColor = color
         webView?.underPageBackgroundColor = color
