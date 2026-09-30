@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#f3f6f7">
+  <title>Hẹn Đi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="glass">
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">HẸN ĐI</div>
+        <h1 id="pageTitle">Hôm nay đi đâu?</h1>
+      </div>
+      <button class="icon-btn" id="quickAddBtn" aria-label="Thêm địa điểm">＋</button>
+    </header>
+
+    <main id="content">
+      <section class="page active" data-page="discover">
+        <div class="hero glass">
+          <div class="hero-copy">
+            <span class="pill">Plan có sẵn • Hà Nội</span>
+            <h2>Chọn tình huống, ngân sách và thời gian.</h2>
+            <p>App sẽ ghép sẵn địa điểm thật, lộ trình và chi phí dự kiến.</p>
+          </div>
+          <button class="roulette primary" id="rouletteBtn">🎲 Chọn cho tôi</button>
+        </div>
+
+        <div class="next-date glass hidden" id="nextDateCard"></div>
+
+        <section class="filter-panel glass">
+          <label>Tình huống</label>
+          <div class="chip-row" id="categoryChips"></div>
+          <div class="filter-grid">
+            <label>Ngân sách
+              <select id="budgetFilter">
+                <option value="all">Không giới hạn</option>
+                <option value="500000">≤ 500k</option>
+                <option value="1000000">≤ 1 triệu</option>
+                <option value="2000000">≤ 2 triệu</option>
+                <option value="5000000">≤ 5 triệu</option>
+              </select>
+            </label>
+            <label>Khu vực
+              <select id="areaFilter"><option value="all">Tất cả</option></select>
+            </label>
+          </div>
+        </section>
+
+        <div class="section-heading">
+          <div><span class="eyebrow">GỢI Ý</span><h3 id="resultTitle">Plan hợp với bạn</h3></div>
+          <span class="count" id="resultCount"></span>
+        </div>
+        <div class="plan-list" id="discoverPlans"></div>
+      </section>
+
+      <section class="page" data-page="plans">
+        <div class="section-heading sticky-heading">
+          <div><span class="eyebrow">THƯ VIỆN</span><h3>Plan theo mối quan hệ</h3></div>
+        </div>
+        <div class="category-grid" id="categoryGrid"></div>
+        <div class="plan-list" id="allPlans"></div>
+      </section>
+
+      <section class="page" data-page="saved">
+        <div class="section-heading">
+          <div><span class="eyebrow">ĐÃ LƯU</span><h3>Plan & địa điểm của mình</h3></div>
+          <button class="small-btn" id="addPlaceBtn">＋ Địa điểm</button>
+        </div>
+        <div id="savedPlans" class="plan-list"></div>
+        <div class="section-heading sub"><h3>Địa điểm riêng</h3></div>
+        <div id="customPlaces" class="place-list"></div>
+      </section>
+
+      <section class="page" data-page="profile">
+        <div class="profile-card glass">
+          <span class="eyebrow">CÁ NHÂN</span>
+          <h2>Lịch hẹn & dữ liệu</h2>
+          <p>Thông báo native vẫn chạy khi đóng app.</p>
+        </div>
+        <div class="settings-list">
+          <button class="setting-row glass" id="notificationBtn"><span>🔔 Bật thông báo</span><b>›</b></button>
+          <button class="setting-row glass" id="testNotificationBtn"><span>🧪 Thử thông báo sau 10 giây</span><b>›</b></button>
+          <button class="setting-row glass" id="exportBtn"><span>📦 Xuất bản sao JSON</span><b>›</b></button>
+        </div>
+        <div class="section-heading sub"><h3>Lịch sắp tới</h3></div>
+        <div id="appointmentList" class="appointment-list"></div>
+        <p class="data-note">Dữ liệu địa điểm mẫu được rà soát ngày <span id="checkedDate"></span>. Giá là mức tham khảo, nên kiểm tra lại trước khi đặt.</p>
+      </section>
+    </main>
+
+    <nav class="bottom-nav glass">
+      <button class="nav-item active" data-tab="discover"><span>⌁</span><b>Khám phá</b></button>
+      <button class="nav-item" data-tab="plans"><span>♡</span><b>Plan</b></button>
+      <button class="nav-item" data-tab="saved"><span>✦</span><b>Đã lưu</b></button>
+      <button class="nav-item" data-tab="profile"><span>◉</span><b>Cá nhân</b></button>
+    </nav>
+  </div>
+
+  <dialog id="planDialog" class="sheet">
+    <div class="sheet-head"><div><span class="eyebrow" id="planCategory"></span><h2 id="planTitle"></h2></div><button class="close-btn" data-close="planDialog">×</button></div>
+    <div id="planBody"></div>
+    <div class="sheet-actions">
+      <button class="secondary" id="favoritePlanBtn">♡ Lưu Plan</button>
+      <button class="primary" id="schedulePlanBtn">🗓 Đặt lịch</button>
+    </div>
+  </dialog>
+
+  <dialog id="placeDialog" class="sheet small-sheet">
+    <div class="sheet-head"><div><span class="eyebrow">ĐỊA ĐIỂM RIÊNG</span><h2>Thêm nơi mình thích</h2></div><button class="close-btn" data-close="placeDialog">×</button></div>
+    <form id="placeForm" class="form-stack">
+      <label>Tên địa điểm<input required name="name" placeholder="VD: Café X"></label>
+      <label>Địa chỉ<input required name="address" placeholder="Số nhà, phố, quận..."></label>
+      <div class="two-cols"><label>Giá từ<input name="priceMin" inputmode="numeric" placeholder="100000"></label><label>Đến<input name="priceMax" inputmode="numeric" placeholder="300000"></label></div>
+      <label>Ghi chú<textarea name="note" rows="3" placeholder="Bàn đẹp, chỗ gửi xe, món nên gọi..."></textarea></label>
+      <div class="coords glass-lite"><span id="coordsText">Chưa có tọa độ</span><button type="button" class="small-btn" id="locationBtn">📍 Lấy vị trí hiện tại</button></div>
+      <button class="primary full" type="submit">Lưu địa điểm</button>
+    </form>
+  </dialog>
+
+  <dialog id="scheduleDialog" class="sheet small-sheet">
+    <div class="sheet-head"><div><span class="eyebrow">ĐẶT LỊCH</span><h2 id="scheduleTitle">Plan</h2></div><button class="close-btn" data-close="scheduleDialog">×</button></div>
+    <form id="scheduleForm" class="form-stack">
+      <label>Ngày & giờ bắt đầu<input id="startAtInput" type="datetime-local" required></label>
+      <label>Nhắc trước
+        <select id="reminderInput">
+          <option value="1440,120">1 ngày + 2 giờ</option>
+          <option value="120">2 giờ</option>
+          <option value="60">1 giờ</option>
+          <option value="30">30 phút</option>
+        </select>
+      </label>
+      <button class="primary full" type="submit">Lưu lịch hẹn</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
