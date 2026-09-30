@@ -20,7 +20,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(hex: 0xFFC9C9)
+        view.backgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
 
         ambientView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(ambientView)
@@ -47,9 +47,9 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
         web.isOpaque = true
-        web.backgroundColor = UIColor(hex: 0xFFC9C9)
-        web.underPageBackgroundColor = UIColor(hex: 0xFFC9C9)
-        web.scrollView.backgroundColor = UIColor(hex: 0xFFC9C9)
+        web.backgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
+        web.underPageBackgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
+        web.scrollView.backgroundColor = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
         web.alpha = 0
         web.scrollView.bounces = true
         web.scrollView.alwaysBounceVertical = true
