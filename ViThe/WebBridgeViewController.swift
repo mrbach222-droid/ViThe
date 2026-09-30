@@ -24,7 +24,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     private var locationTimeoutWorkItem: DispatchWorkItem?
     private var isModalOpen = false
     private var isKeyboardOpen = false
-    private let appPink = appPink
+    private let appPink = UIColor(red: 1.0, green: 201.0/255.0, blue: 201.0/255.0, alpha: 1.0)
     private let modalDim = UIColor(red: 187.0/255.0, green: 147.0/255.0, blue: 148.0/255.0, alpha: 1.0)
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -243,7 +243,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         clearKeyboardAssistantBars()
 
         let visibleHeight = max(0, min(view.bounds.height, localFrame.minY))
-        let js = "window.HenDiNativeKeyboard && window.HenDiNativeKeyboard.set(\\(open ? \"true\" : \"false\"), \\(overlap), \\(visibleHeight));"
+        let js = "window.HenDiNativeKeyboard && window.HenDiNativeKeyboard.set(\(open ? \"true\" : \"false\"), \(overlap), \(visibleHeight));"
         webView?.evaluateJavaScript(js)
     }
 
