@@ -55,7 +55,7 @@ final class PremiumAmbientView: UIView {
         backgroundColor = .clear
         clipsToBounds = true
         configureLayers()
-        apply(theme: "glass", animated: false)
+        apply(theme: "rose", animated: false)
     }
 
     required init?(coder: NSCoder) {
@@ -64,7 +64,7 @@ final class PremiumAmbientView: UIView {
         backgroundColor = .clear
         clipsToBounds = true
         configureLayers()
-        apply(theme: "glass", animated: false)
+        apply(theme: "rose", animated: false)
     }
 
     override func layoutSubviews() {
