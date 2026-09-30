@@ -3,18 +3,16 @@ import Foundation
 final class StateStore {
     static let shared = StateStore()
     private let fm = FileManager.default
-    private let fileName = "cards.json"
+    private let fileName = "hendi.json"
 
     private init() {}
 
     private var directory: URL {
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent("ViThe", isDirectory: true)
+        return base.appendingPathComponent("HenDi", isDirectory: true)
     }
 
-    private var url: URL {
-        directory.appendingPathComponent(fileName)
-    }
+    private var url: URL { directory.appendingPathComponent(fileName) }
 
     private func ensureDirectory() throws {
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -22,30 +20,25 @@ final class StateStore {
 
     func loadObject() throws -> [String: Any] {
         guard fm.fileExists(atPath: url.path) else {
-            let initial: [String: Any] = [
+            return [
                 "version": 1,
-                "cards": [],
-                "loans": [],
+                "favoritePlanIds": [],
+                "customPlaces": [],
+                "customPlans": [],
+                "appointments": [],
+                "history": [],
                 "settings": [
-                    "hideAmounts": false,
-                    "remindersEnabled": false,
-                    "reminderHour": 9,
-                    "reminderMinute": 0,
-                    "reminderTimes": ["09:00"],
-                    "reminderStart": "09:00",
-                    "reminderEnd": "21:00",
-                    "reminderIntervalHours": 2
+                    "remindersEnabled": true,
+                    "defaultReminderMinutes": 120,
+                    "theme": "glass"
                 ]
             ]
-            ViTheWidgetShared.write(from: initial)
-            return initial
         }
         let data = try Data(contentsOf: url)
         let obj = try JSONSerialization.jsonObject(with: data)
         guard let dict = obj as? [String: Any] else {
-            throw NSError(domain: "ViThe", code: 10, userInfo: [NSLocalizedDescriptionKey: "Dữ liệu thẻ không hợp lệ."])
+            throw NSError(domain: "HenDi", code: 10, userInfo: [NSLocalizedDescriptionKey: "Dữ liệu Hẹn Đi không hợp lệ."])
         }
-        ViTheWidgetShared.write(from: dict)
         return dict
     }
 
@@ -59,7 +52,6 @@ final class StateStore {
         } else {
             try fm.moveItem(at: tmp, to: url)
         }
-        ViTheWidgetShared.write(from: object)
     }
 
     func exportData(_ object: [String: Any]) throws -> URL {
@@ -67,8 +59,7 @@ final class StateStore {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
-        let name = "ViThe_SaoLuu_\(f.string(from: Date())).json"
-        let out = fm.temporaryDirectory.appendingPathComponent(name)
+        let out = fm.temporaryDirectory.appendingPathComponent("HenDi_SaoLuu_\(f.string(from: Date())).json")
         try data.write(to: out, options: .atomic)
         return out
     }
