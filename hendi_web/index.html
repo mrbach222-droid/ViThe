@@ -22,16 +22,16 @@
         <div class="hero glass">
           <div class="hero-copy">
             <span class="pill">Plan có sẵn • Hà Nội</span>
-            <h2>Chọn tình huống, ngân sách và thời gian.</h2>
-            <p>App sẽ ghép sẵn địa điểm thật, lộ trình và chi phí dự kiến.</p>
+            <h2>Ngẫu nhiên 1 Plan</h2>
+            <p>Chọn mối quan hệ, ngân sách và khu vực rồi để app bốc 1 Plan phù hợp.</p>
           </div>
-          <button class="roulette primary" id="rouletteBtn">🎲 Chọn cho tôi</button>
+          <button class="roulette primary" id="rouletteBtn">🎲 Ngẫu nhiên 1 Plan</button>
         </div>
 
         <div class="next-date glass hidden" id="nextDateCard"></div>
 
         <section class="filter-panel glass">
-          <label>Tình huống</label>
+          <label>Chọn mối quan hệ</label>
           <div class="chip-row" id="categoryChips"></div>
           <div class="filter-grid">
             <label>Ngân sách
@@ -113,7 +113,7 @@
     <form id="placeForm" class="form-stack">
       <label>Tên địa điểm<input required name="name" placeholder="VD: Café X"></label>
       <label>Địa chỉ<input required name="address" placeholder="Số nhà, phố, quận..."></label>
-      <div class="two-cols"><label>Giá từ<input name="priceMin" inputmode="numeric" placeholder="100000"></label><label>Đến<input name="priceMax" inputmode="numeric" placeholder="300000"></label></div>
+      <div class="two-cols"><label>Giá từ<input name="priceMin" inputmode="numeric" placeholder="100,000"></label><label>Đến<input name="priceMax" inputmode="numeric" placeholder="300,000"></label></div>
       <label>Ghi chú<textarea name="note" rows="3" placeholder="Bàn đẹp, chỗ gửi xe, món nên gọi..."></textarea></label>
       <div class="coords glass-lite"><span id="coordsText">Chưa có tọa độ</span><button type="button" class="small-btn" id="locationBtn">📍 Lấy vị trí hiện tại</button></div>
       <button class="primary full" type="submit">Lưu địa điểm</button>
