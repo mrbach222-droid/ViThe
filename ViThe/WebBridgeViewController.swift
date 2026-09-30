@@ -221,6 +221,17 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         case "getLocation":
             requestFastLocation(id: id)
 
+        case "openURL":
+            let dict = data as? [String: Any] ?? [:]
+            guard let raw = dict["url"] as? String,
+                  let url = URL(string: raw),
+                  url.scheme?.lowercased() == "https" else {
+                reply(id: id, error: "Liên kết không hợp lệ."); return
+            }
+            UIApplication.shared.open(url) { opened in
+                self.reply(id: id, data: ["opened": opened])
+            }
+
         case "openMap":
             let dict = data as? [String: Any] ?? [:]
             let lat = dict["lat"] as? Double
