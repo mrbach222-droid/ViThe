@@ -183,6 +183,41 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                 }
             }
 
+        case "fetchText":
+            let dict = data as? [String: Any] ?? [:]
+            guard let raw = dict["url"] as? String,
+                  let url = URL(string: raw),
+                  url.scheme?.lowercased() == "https",
+                  let host = url.host?.lowercased() else {
+                reply(id: id, error: "URL không hợp lệ."); return
+            }
+            let allowedHosts = [
+                "cityguide.vn", "www.cityguide.vn",
+                "sovhtt.hanoi.gov.vn", "thanglong.chinhphu.vn",
+                "hanoigrapevine.com", "www.hanoigrapevine.com",
+                "www.vanmieu.gov.vn", "vanmieu.gov.vn"
+            ]
+            guard allowedHosts.contains(host) else {
+                reply(id: id, error: "Nguồn trend chưa được cho phép."); return
+            }
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 10
+            request.cachePolicy = .reloadRevalidatingCacheData
+            request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+            URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
+                guard let self else { return }
+                if let error { self.reply(id: id, error: "Không tải được trend: \(error.localizedDescription)"); return }
+                guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                      let data, let text = String(data: data, encoding: .utf8) else {
+                    self.reply(id: id, error: "Nguồn trend trả về dữ liệu không hợp lệ."); return
+                }
+                self.reply(id: id, data: [
+                    "text": text,
+                    "status": http.statusCode,
+                    "url": url.absoluteString
+                ])
+            }.resume()
+
         case "getLocation":
             requestFastLocation(id: id)
 
