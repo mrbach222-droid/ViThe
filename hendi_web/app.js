@@ -61,7 +61,7 @@
         navigator.geolocation.getCurrentPosition(
           p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy}),
           e=>reject(new Error(e.message)),
-          {enableHighAccuracy:true,timeout:10000}
+          {enableHighAccuracy:true,timeout:3000,maximumAge:20000}
         );
       });
     }
@@ -329,7 +329,8 @@
     };
     if(!place.name||!place.address) return;
     state.customPlaces.unshift(place); await save(); e.currentTarget.reset(); pendingCoords=null;
-    $("#coordsText").textContent="Chưa có tọa độ"; closeDialog("placeDialog"); renderSaved(); toast("Đã lưu địa điểm.");
+    $("#coordsText").textContent="Chưa có tọa độ"; closeDialog("placeDialog"); renderSaved();
+    setTimeout(()=>toast("✓ Đã lưu địa điểm thành công"),120);
   }
 
   async function captureLocation(){
@@ -388,6 +389,21 @@
     if(t.closest("#sharePlanBtn")) return shareCurrentPlan();
     if(t.closest("#anotherPlanBtn")) return anotherPlan(false);
     if(t.closest("#rainPlanBtn")) return anotherPlan(true);
+  });
+
+  function formatMoneyInputValue(value){
+    const digits=String(value||"").replace(/\D/g,"");
+    if(!digits) return "";
+    return new Intl.NumberFormat("en-US").format(Number(digits));
+  }
+
+  $("#placeForm").addEventListener("input",e=>{
+    const input=e.target;
+    if(!(input instanceof HTMLInputElement)) return;
+    if(input.name!=="priceMin" && input.name!=="priceMax") return;
+    const end=input.selectionStart===input.value.length;
+    input.value=formatMoneyInputValue(input.value);
+    if(end) input.setSelectionRange(input.value.length,input.value.length);
   });
 
   $("#budgetFilter").addEventListener("change",renderDiscover);
