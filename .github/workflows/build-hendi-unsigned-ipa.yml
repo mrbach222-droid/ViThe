@@ -1,0 +1,63 @@
+name: Build unsigned HenDi IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [hen-di-v1]
+    paths:
+      - "ViThe/**"
+      - "hendi_web/**"
+      - "project.yml"
+      - ".github/workflows/build-hendi-unsigned-ipa.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build device app unsigned
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild \
+            -project HenDi.xcodeproj \
+            -scheme HenDi \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build/xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/HenDi.app"
+          test -d "$APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/HenDi.app
+          /usr/bin/zip -qry HenDi_v1_unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: HenDi-v1-unsigned-ipa
+          path: HenDi_v1_unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HenDi-build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
