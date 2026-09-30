@@ -243,7 +243,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         clearKeyboardAssistantBars()
 
         let visibleHeight = max(0, min(view.bounds.height, localFrame.minY))
-        let js = "window.HenDiNativeKeyboard && window.HenDiNativeKeyboard.set(\(open ? \"true\" : \"false\"), \(overlap), \(visibleHeight));"
+        let openJS = open ? "true" : "false"\n        let js = "window.HenDiNativeKeyboard && window.HenDiNativeKeyboard.set(\(openJS), \(overlap), \(visibleHeight));"
         webView?.evaluateJavaScript(js)
     }
 
