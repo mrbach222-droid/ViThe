@@ -11,6 +11,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     private let locationManager = CLLocationManager()
     private var pendingLocationRequestId: String?
     private var pendingPlanId: String?
+    private var lastKnownLocation: CLLocation?
+    private var locationTimeoutWorkItem: DispatchWorkItem?
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         lightStatusBar ? .lightContent : .darkContent
@@ -62,6 +64,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        locationManager.distanceFilter = kCLDistanceFilterNone
+        warmLocationIfAllowed()
 
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "hendi_web") else {
             showError("Không tìm thấy hendi_web/index.html trong ứng dụng.")
@@ -153,11 +157,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             }
 
         case "getLocation":
-            pendingLocationRequestId = id
-            let status = locationManager.authorizationStatus
-            if status == .notDetermined { locationManager.requestWhenInUseAuthorization() }
-            else if status == .authorizedAlways || status == .authorizedWhenInUse { locationManager.requestLocation() }
-            else { reply(id: id, error: "Chưa được cấp quyền vị trí."); pendingLocationRequestId = nil }
+            requestFastLocation(id: id)
 
         case "openMap":
             let dict = data as? [String: Any] ?? [:]
@@ -205,29 +205,116 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         }
     }
 
+    private func warmLocationIfAllowed() {
+        let status = locationManager.authorizationStatus
+        guard status == .authorizedAlways || status == .authorizedWhenInUse else { return }
+        locationManager.startUpdatingLocation()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in
+            guard let self, self.pendingLocationRequestId == nil else { return }
+            self.locationManager.stopUpdatingLocation()
+        }
+    }
+
+    private func requestFastLocation(id: String) {
+        pendingLocationRequestId = id
+        locationTimeoutWorkItem?.cancel()
+
+        let status = locationManager.authorizationStatus
+        if status == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+            return
+        }
+        guard status == .authorizedAlways || status == .authorizedWhenInUse else {
+            reply(id: id, error: "Chưa được cấp quyền vị trí.")
+            pendingLocationRequestId = nil
+            return
+        }
+
+        let now = Date()
+        let candidates = [locationManager.location, lastKnownLocation].compactMap { $0 }
+        if let cached = candidates
+            .filter({ $0.horizontalAccuracy >= 0 && now.timeIntervalSince($0.timestamp) <= 20 })
+            .sorted(by: { $0.horizontalAccuracy < $1.horizontalAccuracy })
+            .first,
+           cached.horizontalAccuracy <= 100 {
+            finishLocation(cached, id: id)
+            warmLocationIfAllowed()
+            return
+        }
+
+        locationManager.startUpdatingLocation()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let pendingId = self.pendingLocationRequestId else { return }
+            let fallback = [self.locationManager.location, self.lastKnownLocation]
+                .compactMap { $0 }
+                .filter { $0.horizontalAccuracy >= 0 }
+                .sorted(by: { $0.horizontalAccuracy < $1.horizontalAccuracy })
+                .first
+            if let fallback {
+                self.finishLocation(fallback, id: pendingId)
+            } else {
+                self.pendingLocationRequestId = nil
+                self.locationManager.stopUpdatingLocation()
+                self.reply(id: pendingId, error: "Chưa lấy được vị trí. Hãy thử lại.")
+            }
+        }
+        locationTimeoutWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: work)
+    }
+
+    private func finishLocation(_ location: CLLocation, id: String) {
+        locationTimeoutWorkItem?.cancel()
+        locationTimeoutWorkItem = nil
+        lastKnownLocation = location
+        pendingLocationRequestId = nil
+        locationManager.stopUpdatingLocation()
+        reply(id: id, data: [
+            "lat": location.coordinate.latitude,
+            "lon": location.coordinate.longitude,
+            "accuracy": location.horizontalAccuracy
+        ])
+    }
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard pendingLocationRequestId != nil else { return }
         if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
-            manager.requestLocation()
+            if let id = pendingLocationRequestId {
+                requestFastLocation(id: id)
+            } else {
+                warmLocationIfAllowed()
+            }
         } else if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
             if let id = pendingLocationRequestId { reply(id: id, error: "Quyền vị trí đang bị tắt.") }
             pendingLocationRequestId = nil
+            locationTimeoutWorkItem?.cancel()
+            locationTimeoutWorkItem = nil
         }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let id = pendingLocationRequestId, let loc = locations.last else { return }
-        pendingLocationRequestId = nil
-        reply(id: id, data: [
-            "lat": loc.coordinate.latitude,
-            "lon": loc.coordinate.longitude,
-            "accuracy": loc.horizontalAccuracy
-        ])
+        guard let loc = locations.last, loc.horizontalAccuracy >= 0 else { return }
+        lastKnownLocation = loc
+
+        guard let id = pendingLocationRequestId else {
+            if loc.horizontalAccuracy <= 100 { manager.stopUpdatingLocation() }
+            return
+        }
+
+        let fresh = abs(loc.timestamp.timeIntervalSinceNow) <= 10
+        if fresh && loc.horizontalAccuracy <= 80 {
+            finishLocation(loc, id: id)
+        }
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         guard let id = pendingLocationRequestId else { return }
+        if let cached = lastKnownLocation {
+            finishLocation(cached, id: id)
+            return
+        }
         pendingLocationRequestId = nil
+        locationTimeoutWorkItem?.cancel()
+        locationTimeoutWorkItem = nil
+        manager.stopUpdatingLocation()
         reply(id: id, error: "Không lấy được vị trí: \(error.localizedDescription)")
     }
 
