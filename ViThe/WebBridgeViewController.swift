@@ -7,7 +7,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     private let ambientView = PremiumAmbientView()
     private var webView: WKWebView!
     private var lightStatusBar = false
-    private var activeTheme = "glass"
+    private var activeTheme = "rose"
     private let locationManager = CLLocationManager()
     private var pendingLocationRequestId: String?
     private var pendingPlanId: String?
@@ -20,10 +20,11 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .clear
+        view.backgroundColor = UIColor(hex: 0xFFC9C9)
 
         ambientView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(ambientView)
+        ambientView.apply(theme: "rose", animated: false)
         NSLayoutConstraint.activate([
             ambientView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             ambientView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -45,10 +46,11 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         web.navigationDelegate = self
         web.allowsBackForwardNavigationGestures = false
         web.allowsLinkPreview = false
-        web.isOpaque = false
-        web.backgroundColor = .clear
-        web.underPageBackgroundColor = .clear
-        web.scrollView.backgroundColor = .clear
+        web.isOpaque = true
+        web.backgroundColor = UIColor(hex: 0xFFC9C9)
+        web.underPageBackgroundColor = UIColor(hex: 0xFFC9C9)
+        web.scrollView.backgroundColor = UIColor(hex: 0xFFC9C9)
+        web.alpha = 0
         web.scrollView.bounces = true
         web.scrollView.alwaysBounceVertical = true
         web.scrollView.keyboardDismissMode = .interactive
@@ -80,7 +82,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        applyNativeTheme("glass", animated: false)
+        applyNativeTheme("rose", animated: false)
+        UIView.animate(withDuration: 0.12) { webView.alpha = 1 }
         if let pendingPlanId {
             self.pendingPlanId = nil
             openPlanFromNotification(pendingPlanId)
@@ -365,7 +368,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
       const send = payload => { try { window.webkit?.messageHandlers?.visuals?.postMessage(payload); } catch (_) {} };
       const install = () => {
         document.body?.classList.add('native-premium-host');
-        send({type:'theme', theme:'glass'});
+        send({type:'theme', theme:'rose'});
         document.addEventListener('click', e => {
           const el = e.target instanceof Element ? e.target.closest('button,.chip,.plan-card,.category-card,.place-card') : null;
           if (el) send({type:'haptic', style: el.classList.contains('primary') ? 'soft' : 'selection'});
