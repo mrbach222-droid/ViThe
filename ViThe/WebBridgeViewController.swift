@@ -55,6 +55,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         web.scrollView.alwaysBounceVertical = true
         web.scrollView.keyboardDismissMode = .interactive
         web.scrollView.showsVerticalScrollIndicator = false
+        web.inputAssistantItem.leadingBarButtonGroups = []
+        web.inputAssistantItem.trailingBarButtonGroups = []
         view.addSubview(web)
         NSLayoutConstraint.activate([
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
