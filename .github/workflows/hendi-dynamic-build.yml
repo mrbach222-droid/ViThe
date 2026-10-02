@@ -1,0 +1,51 @@
+name: Build HenDi v1.0.26 Dynamic Island patch
+
+on:
+  push:
+    branches: [ hendi-v1.0.26-dynamic-island ]
+    paths:
+      - "HenDiDynamicBuild/**"
+      - ".github/workflows/hendi-dynamic-build.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: HenDiDynamicBuild
+        run: xcodegen generate
+      - name: Build unsigned archive
+        working-directory: HenDiDynamicBuild
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project HenDiDynamic.xcodeproj \
+            -scheme HenDi \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PWD/build/HenDi.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+      - name: Prepare patch
+        working-directory: HenDiDynamicBuild
+        run: |
+          set -euo pipefail
+          APP="build/HenDi.xcarchive/Products/Applications/HenDi.app"
+          test -f "$APP/HenDi"
+          test -d "$APP/PlugIns/HenDiLiveActivity.appex"
+          mkdir -p build/patch
+          cp "$APP/HenDi" build/patch/HenDi
+          cp "$APP/Info.plist" build/patch/Info.plist
+          cp -R "$APP/PlugIns" build/patch/PlugIns
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent build/patch build/HenDi-v1.0.26-DynamicIsland-patch.zip
+      - name: Upload patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: HenDi-v1.0.26-DynamicIsland-patch
+          path: HenDiDynamicBuild/build/HenDi-v1.0.26-DynamicIsland-patch.zip
+          if-no-files-found: error
