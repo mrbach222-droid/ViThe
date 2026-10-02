@@ -2,12 +2,12 @@ name: HenDiDynamic
 options:
   bundleIdPrefix: vn.ngocbach
   deploymentTarget:
-    iOS: "16.1"
+    iOS: "16.2"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: 5.0
-    IPHONEOS_DEPLOYMENT_TARGET: 16.1
+    IPHONEOS_DEPLOYMENT_TARGET: 16.2
     TARGETED_DEVICE_FAMILY: "1,2"
     SUPPORTS_MACCATALYST: NO
     DEVELOPMENT_TEAM: ""
