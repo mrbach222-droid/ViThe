@@ -15,11 +15,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
         w.rootViewController=vc
         w.makeKeyAndVisible()
         window=w
+        Task { await DynamicIslandManager.shared.refreshExistingFromDisk() }
         return true
     }
 
     func applicationDidBecomeActive(_ application:UIApplication) {
-        root?.syncDynamicIslandFromWeb()
+        root?.refreshSmartStateFromNative()
         Task { await DynamicIslandManager.shared.refreshExistingFromDisk() }
     }
 
