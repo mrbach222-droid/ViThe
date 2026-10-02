@@ -1,0 +1,46 @@
+name: GioVietNam
+options:
+  bundleIdPrefix: com.bach
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+    IPHONEOS_DEPLOYMENT_TARGET: 18.0
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+
+targets:
+  GioVietNam:
+    type: application
+    platform: iOS
+    sources:
+      - path: VietnamClockApp
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bach.giovietnam
+        PRODUCT_NAME: GioVietNam
+        INFOPLIST_FILE: VietnamClockApp/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    dependencies:
+      - target: GioVietNamLiveActivity
+        embed: true
+
+  GioVietNamLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: LiveActivityExtension
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bach.giovietnam.liveactivity
+        PRODUCT_NAME: GioVietNamLiveActivity
+        INFOPLIST_FILE: LiveActivityExtension/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
