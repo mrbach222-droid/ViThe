@@ -29,6 +29,33 @@ final class LocationBroker: NSObject, CLLocationManagerDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now()+5, execute: work)
     }
 
+    func requestContext(completion: @escaping (Result<[String:Any],Error>) -> Void) {
+        request { result in
+            switch result {
+            case .failure(let error):
+                completion(.failure(error))
+            case .success(let location):
+                CLGeocoder().reverseGeocodeLocation(location) { placemarks, error in
+                    if let error {
+                        completion(.failure(error))
+                        return
+                    }
+                    let p = placemarks?.first
+                    completion(.success([
+                        "lat": location.coordinate.latitude,
+                        "lon": location.coordinate.longitude,
+                        "accuracy": location.horizontalAccuracy,
+                        "district": p?.subAdministrativeArea ?? p?.locality ?? "",
+                        "locality": p?.locality ?? "",
+                        "subLocality": p?.subLocality ?? "",
+                        "name": p?.name ?? "",
+                        "administrativeArea": p?.administrativeArea ?? ""
+                    ]))
+                }
+            }
+        }
+    }
+
     private func finish(_ result: Result<CLLocation,Error>) {
         timeout?.cancel(); timeout=nil
         let cb=completion; completion=nil
