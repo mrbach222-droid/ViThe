@@ -35,57 +35,121 @@ final class NotificationScheduler {
     }
 
     func sync(state: [String:Any], completion: @escaping (Result<Int,Error>) -> Void) {
-        center.getPendingNotificationRequests { existing in
-            let ids = existing.map(\.identifier).filter { $0.hasPrefix("hendi.") }
-            self.center.removePendingNotificationRequests(withIdentifiers: ids)
+        center.getPendingNotificationRequests { pending in
+            let pendingIDs = pending
+                .map(\.identifier)
+                .filter { $0.hasPrefix("hendi.") }
+            self.center.removePendingNotificationRequests(withIdentifiers: pendingIDs)
 
-            guard let appts = state["appointments"] as? [[String:Any]] else {
-                DispatchQueue.main.async { completion(.success(0)) }
-                return
-            }
-            var requests: [UNNotificationRequest] = []
-            let now = Date()
-            for a in appts {
-                guard let id = a["id"] as? String,
-                      let title = a["title"] as? String,
-                      let startString = a["startAt"] as? String,
-                      let start = self.parse(startString) else { continue }
-                let planID = a["planId"] as? String ?? ""
-                let mins = (a["reminderMinutes"] as? [Any])?.compactMap { ($0 as? NSNumber)?.intValue } ?? [120,30]
-                if (a["reminderEnabled"] as? Bool) != false {
-                    for m in mins {
-                        let fire = start.addingTimeInterval(TimeInterval(-m * 60))
-                        guard fire > now else { continue }
-                        let content = UNMutableNotificationContent()
-                        content.title = "Hẹn Đi ❤️"
-                        content.body = m >= 60 ? "Còn \(m/60) giờ tới \(title)." : "Còn \(m) phút tới \(title)."
-                        content.sound = .default
-                        content.userInfo = ["planId": planID]
-                        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fire.timeIntervalSince(now), repeats: false)
-                        requests.append(UNNotificationRequest(identifier: "hendi.\(id).r\(m)", content: content, trigger: trigger))
-                    }
+            self.center.getDeliveredNotifications { delivered in
+                let deliveredIDs = delivered
+                    .map { $0.request.identifier }
+                    .filter { $0.hasPrefix("hendi.") }
+                self.center.removeDeliveredNotifications(withIdentifiers: deliveredIDs)
+
+                guard let appts = state["appointments"] as? [[String:Any]] else {
+                    DispatchQueue.main.async { completion(.success(0)) }
+                    return
                 }
-                if start > now {
+
+                var requests: [UNNotificationRequest] = []
+                let now = Date()
+
+                for a in appts {
+                    guard let id = a["id"] as? String,
+                          let title = a["title"] as? String,
+                          let startString = a["startAt"] as? String,
+                          let start = self.parse(startString),
+                          start > now else { continue }
+
+                    let planID = a["planId"] as? String ?? ""
+                    let mins = (a["reminderMinutes"] as? [Any])?
+                        .compactMap { ($0 as? NSNumber)?.intValue }
+                        .filter { $0 > 0 } ?? [120,30]
+
+                    if (a["reminderEnabled"] as? Bool) != false {
+                        for m in mins {
+                            let fire = start.addingTimeInterval(TimeInterval(-m * 60))
+                            // Không schedule reminder đã trôi qua. Nhờ vậy lịch trong ngày
+                            // sẽ không thể phát nhầm reminder 24h.
+                            guard fire > now else { continue }
+
+                            let content = UNMutableNotificationContent()
+                            content.title = "Hẹn Đi ❤️"
+                            if m == 1440 {
+                                let formatter = DateFormatter()
+                                formatter.locale = Locale(identifier: "vi_VN")
+                                formatter.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")
+                                formatter.dateFormat = "HH:mm"
+                                content.body = "Ngày mai lúc \(formatter.string(from: start)) • \(title)."
+                            } else if m >= 60 {
+                                content.body = "Còn \(m/60) giờ tới \(title)."
+                            } else {
+                                content.body = "Còn \(m) phút tới \(title)."
+                            }
+                            content.sound = .default
+                            content.userInfo = ["planId": planID, "appointmentId": id]
+
+                            let trigger = UNTimeIntervalNotificationTrigger(
+                                timeInterval: max(1, fire.timeIntervalSince(now)),
+                                repeats: false
+                            )
+                            requests.append(
+                                UNNotificationRequest(
+                                    identifier: "hendi.\(id).r\(m)",
+                                    content: content,
+                                    trigger: trigger
+                                )
+                            )
+                        }
+                    }
+
                     let content = UNMutableNotificationContent()
                     content.title = "Đến giờ hẹn rồi ❤️"
                     content.body = "\(title) • mở Hẹn Đi để xem chặng hiện tại."
                     content.sound = .default
-                    content.userInfo = ["planId": planID]
-                    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1,start.timeIntervalSince(now)), repeats: false)
-                    requests.append(UNNotificationRequest(identifier: "hendi.\(id).start", content: content, trigger: trigger))
-                }
-            }
+                    content.userInfo = ["planId": planID, "appointmentId": id]
 
-            let limited = Array(requests.sorted { ($0.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval ?? 0 < ($1.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval ?? 0 }.prefix(60))
-            let group = DispatchGroup()
-            var firstError: Error?
-            for req in limited {
-                group.enter()
-                self.center.add(req) { err in if firstError == nil { firstError = err }; group.leave() }
-            }
-            group.notify(queue: .main) {
-                if let e = firstError { completion(.failure(e)) }
-                else { completion(.success(limited.count)) }
+                    let trigger = UNTimeIntervalNotificationTrigger(
+                        timeInterval: max(1, start.timeIntervalSince(now)),
+                        repeats: false
+                    )
+                    requests.append(
+                        UNNotificationRequest(
+                            identifier: "hendi.\(id).start",
+                            content: content,
+                            trigger: trigger
+                        )
+                    )
+                }
+
+                let limited = Array(
+                    requests
+                        .sorted {
+                            (($0.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval ?? 0) <
+                            (($1.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval ?? 0)
+                        }
+                        .prefix(60)
+                )
+
+                let group = DispatchGroup()
+                var firstError: Error?
+
+                for req in limited {
+                    group.enter()
+                    self.center.add(req) { err in
+                        if firstError == nil { firstError = err }
+                        group.leave()
+                    }
+                }
+
+                group.notify(queue: .main) {
+                    if let e = firstError {
+                        completion(.failure(e))
+                    } else {
+                        completion(.success(limited.count))
+                    }
+                }
             }
         }
     }
