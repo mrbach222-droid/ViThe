@@ -502,7 +502,8 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
         Task {
             guard let coordinate = await resolveCoordinate(stop: stop) else { return }
             await MainActor.run {
-                let radius = min(120.0, self.manager.maximumRegionMonitoringDistance)
+                let maximum = self.manager.maximumRegionMonitoringDistance
+                let radius = maximum > 0 ? min(120.0, maximum) : 120.0
                 let region = CLCircularRegion(
                     center: coordinate,
                     radius: radius,
@@ -622,6 +623,12 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
         do {
             try StateStore.shared.saveObject(object)
             NotificationScheduler.shared.sync(state: object) { _ in }
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: Notification.Name("HenDiSmartScheduleDidChange"),
+                    object: nil
+                )
+            }
         } catch {
             // Không làm gián đoạn Live Activity nếu file state tạm thời không ghi được.
         }
