@@ -28,6 +28,7 @@ final class OnlinePlanService {
         let maxTravelMinutes = max(10, min(60, options["maxTravelMinutes"] as? Int ?? 20))
         let returnToStart = options["returnToStart"] as? Bool ?? true
         let mood = options["mood"] as? String ?? "balanced"
+        let relation = options["relation"] as? String ?? ""
 
         // Hà Nội: dùng bán kính bảo thủ để mỗi chặng không bị kéo quá xa.
         let radiusKm = max(2.5, min(14.0, Double(maxTravelMinutes) * 0.24))
@@ -37,6 +38,7 @@ final class OnlinePlanService {
             let found = await searchCandidates(
                 role: role,
                 mood: mood,
+                relation: relation,
                 origin: origin.coordinate,
                 radiusKm: radiusKm
             )
@@ -160,10 +162,11 @@ final class OnlinePlanService {
     private func searchCandidates(
         role: String,
         mood: String,
+        relation: String,
         origin: CLLocationCoordinate2D,
         radiusKm: Double
     ) async -> [Candidate] {
-        let queries = queriesFor(role: role, mood: mood)
+        let queries = queriesFor(role: role, mood: mood, relation: relation)
         var all: [Candidate] = []
 
         for query in queries.prefix(3) {
@@ -181,8 +184,9 @@ final class OnlinePlanService {
 
             do {
                 let response = try await MKLocalSearch(request: request).start()
-                for (index, item) in response.mapItems.prefix(12).enumerated() {
+                for (index, item) in response.mapItems.prefix(16).enumerated() {
                     guard let name = item.name, !name.isEmpty else { continue }
+                    guard isSuitable(item: item, role: role, mood: mood, relation: relation) else { continue }
                     let c = item.placemark.coordinate
                     let km = distanceKm(origin, c)
                     if km > radiusKm * 1.25 { continue }
@@ -223,13 +227,21 @@ final class OnlinePlanService {
         return unique
     }
 
-    private func queriesFor(role: String, mood: String) -> [String] {
+    private func queriesFor(role: String, mood: String, relation: String) -> [String] {
         switch role {
         case "coffee":
+            if relation == "solo" {
+                return ["quán cà phê yên tĩnh", "cafe", "coffee"]
+            }
             return mood == "cheap"
                 ? ["cà phê bình dân", "quán cà phê", "coffee"]
                 : ["quán cà phê", "specialty coffee", "cafe"]
         case "food":
+            if relation == "solo" {
+                return mood == "cheap"
+                    ? ["bún phở", "quán ăn bình dân", "cơm"]
+                    : ["bún phở", "quán ăn", "cơm"]
+            }
             return mood == "cheap"
                 ? ["quán ăn bình dân", "quán ăn ngon", "đồ ăn"]
                 : ["nhà hàng", "quán ăn", "restaurant"]
@@ -241,13 +253,126 @@ final class OnlinePlanService {
             }
             return ["bowling", "bảo tàng", "khu vui chơi"]
         case "walk":
-            return ["công viên", "hồ", "điểm tham quan"]
+            return relation == "solo"
+                ? ["công viên", "hồ", "nhà sách"]
+                : ["công viên", "hồ", "bảo tàng"]
         case "night":
             return ["rooftop", "bar", "pub"]
         case "indoor":
             return ["trung tâm thương mại", "cafe", "bảo tàng"]
         default:
             return ["địa điểm ăn uống", "cafe", "điểm tham quan"]
+        }
+    }
+
+    private func folded(_ text: String) -> String {
+        text.folding(
+            options: [.diacriticInsensitive, .caseInsensitive],
+            locale: Locale(identifier: "vi_VN")
+        ).lowercased()
+    }
+
+    private func containsAny(_ text: String, _ words: [String]) -> Bool {
+        let value = folded(text)
+        return words.contains { value.contains(folded($0)) }
+    }
+
+    private func isSuitable(
+        item: MKMapItem,
+        role: String,
+        mood: String,
+        relation: String
+    ) -> Bool {
+        let name = item.name ?? ""
+        let address = item.placemark.title ?? ""
+        let text = name + " " + address
+        let category = item.pointOfInterestCategory
+
+        // Không bao giờ đưa các dịch vụ/tiện ích này vào một Plan đi chơi.
+        let blockedWords = [
+            "thẩm mỹ", "tham my", "beauty", "spa", "salon", "clinic",
+            "phòng khám", "phong kham", "nha khoa", "dental", "hospital",
+            "bệnh viện", "benh vien", "nhà thuốc", "nha thuoc", "pharmacy",
+            "ngân hàng", "ngan hang", "bank", "atm", "trường học", "truong hoc",
+            "school", "academy", "bất động sản", "bat dong san", "real estate",
+            "văn phòng", "van phong", "office", "gara", "garage", "rửa xe", "car wash"
+        ]
+        if containsAny(text, blockedWords) { return false }
+
+        if let category {
+            let blockedCategories: Set<MKPointOfInterestCategory> = [
+                .spa, .hospital, .pharmacy, .school, .university,
+                .fireStation, .police, .atm, .animalService
+            ]
+            if blockedCategories.contains(category) { return false }
+        }
+
+        let categoryMatch: Bool
+        switch role {
+        case "coffee":
+            categoryMatch = category == .cafe || category == .bakery
+
+        case "food":
+            categoryMatch = category == .restaurant || category == .bakery || category == .foodMarket
+
+        case "snack":
+            categoryMatch = category == .bakery || category == .cafe || category == .foodMarket
+
+        case "walk":
+            let allowed: Set<MKPointOfInterestCategory> = [
+                .park, .nationalPark, .museum, .landmark, .nationalMonument,
+                .library, .beach, .marina, .zoo, .aquarium, .castle, .fortress
+            ]
+            categoryMatch = category.map { allowed.contains($0) } ?? false
+
+        case "activity":
+            let allowed: Set<MKPointOfInterestCategory> = [
+                .movieTheater, .museum, .theater, .amusementPark,
+                .aquarium, .zoo, .musicVenue
+            ]
+            categoryMatch = category.map { allowed.contains($0) } ?? false
+
+        case "night":
+            categoryMatch = category == .nightlife || category == .musicVenue || category == .restaurant
+
+        case "indoor":
+            let allowed: Set<MKPointOfInterestCategory> = [
+                .movieTheater, .museum, .theater, .library, .cafe, .restaurant
+            ]
+            categoryMatch = category.map { allowed.contains($0) } ?? false
+
+        default:
+            categoryMatch = category != nil
+        }
+
+        if categoryMatch {
+            if relation == "solo" {
+                // Một mình chill: loại những nơi thiên về tiệc/nhóm đông.
+                if containsAny(text, ["karaoke", "nightclub", "night club", "club", "lounge", "pub"]) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        // Apple Maps đôi khi không gán category. Khi đó chỉ nhận nếu tên thật sự khớp vai trò.
+        switch role {
+        case "coffee":
+            return containsAny(text, ["cafe", "coffee", "cà phê", "ca phe", "tea", "trà"])
+        case "food":
+            return containsAny(text, ["phở", "pho", "bún", "bun", "cơm", "com", "bánh mì", "banh mi", "cháo", "chao", "restaurant", "quán ăn", "quan an"])
+        case "snack":
+            return containsAny(text, ["chè", "che", "dessert", "bakery", "bánh", "banh", "ăn vặt", "an vat"])
+        case "walk":
+            return containsAny(text, ["công viên", "cong vien", "park", "hồ", " lake", "museum", "bảo tàng", "bao tang", "nhà sách", "nha sach", "bookstore", "library", "thư viện", "thu vien", "văn miếu", "van mieu", "đền", "den", "chùa", "chua"])
+        case "activity":
+            return containsAny(text, ["bowling", "cinema", "rạp", "rap", "museum", "bảo tàng", "bao tang", "arcade", "game", "workshop", "pottery"])
+        case "night":
+            return containsAny(text, ["rooftop", "bar", "pub", "sky"])
+        case "indoor":
+            return containsAny(text, ["cinema", "rạp", "rap", "museum", "bảo tàng", "bao tang", "cafe", "coffee"])
+        default:
+            return false
         }
     }
 
