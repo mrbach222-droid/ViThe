@@ -190,6 +190,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                     self?.reply(id: id, error: e.localizedDescription)
                 }
             }
+        case "getLocationContext":
+            LocationBroker.shared.requestContext { [weak self] result in
+                switch result {
+                case .success(let value):
+                    self?.reply(id: id, data: value)
+                case .failure(let e):
+                    self?.reply(id: id, error: e.localizedDescription)
+                }
+            }
         case "openMap":
             openMap(data as? [String: Any] ?? [:])
             reply(id: id, data: ["opened": true])
