@@ -56,9 +56,9 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         manager.distanceFilter = 120
-        manager.activityType = .otherNavigation
-        manager.pausesLocationUpdatesAutomatically = true
-        manager.showsBackgroundLocationIndicator = false
+        manager.activityType = .automotiveNavigation
+        manager.pausesLocationUpdatesAutomatically = false
+        manager.showsBackgroundLocationIndicator = true
         loadCoordinateCache()
     }
 
@@ -119,9 +119,19 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
 
     private func startTrackingIfAllowed() {
         switch manager.authorizationStatus {
-        case .authorizedAlways, .authorizedWhenInUse:
+        case .authorizedAlways:
             manager.allowsBackgroundLocationUpdates = true
+            manager.pausesLocationUpdatesAutomatically = false
             manager.startUpdatingLocation()
+            manager.startMonitoringSignificantLocationChanges()
+        case .authorizedWhenInUse:
+            manager.allowsBackgroundLocationUpdates = false
+            manager.pausesLocationUpdatesAutomatically = false
+            manager.startUpdatingLocation()
+            NotificationCenter.default.post(
+                name: Notification.Name("HenDiNeedsAlwaysLocation"),
+                object: nil
+            )
         default:
             break
         }
@@ -129,6 +139,7 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
 
     private func stopTracking(clearState: Bool) {
         manager.stopUpdatingLocation()
+        manager.stopMonitoringSignificantLocationChanges()
         for region in manager.monitoredRegions {
             manager.stopMonitoring(for: region)
         }
@@ -183,8 +194,10 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-        arrivalHits = max(arrivalHits, 1)
-        requestFreshLocation()
+        guard smartState?.phase == "approaching" else { return }
+        Task {
+            await markArrived(at: Date())
+        }
     }
 
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
@@ -518,9 +531,10 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState, for region: CLRegion) {
-        if state == .inside {
-            arrivalHits = max(arrivalHits, 1)
-            requestFreshLocation()
+        if state == .inside, smartState?.phase == "approaching" {
+            Task {
+                await markArrived(at: Date())
+            }
         }
     }
 
@@ -529,13 +543,17 @@ final class SmartPlanLocationManager: NSObject, CLLocationManagerDelegate {
             return CLLocationCoordinate2D(latitude: lat, longitude: lon)
         }
 
-        let key = stop.name + "|" + stop.address
+        let key = "v2|" + stop.name + "|" + stop.address
         if let cached = coordinateCache[key] {
             return cached.coordinate
         }
 
         let geocoder = CLGeocoder()
-        var query = stop.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAddress = stop.address.trimmingCharacters(in: .whitespacesAndNewlines)
+        var query = stop.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedAddress.isEmpty {
+            query += ", " + trimmedAddress
+        }
         if !query.lowercased().contains("hà nội") && !query.lowercased().contains("ha noi") {
             query += ", Hà Nội, Việt Nam"
         }
