@@ -36,6 +36,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         ])
 
         installKeyboardObservers()
+        keyboardObservers.append(
+            NotificationCenter.default.addObserver(
+                forName: Notification.Name("HenDiSmartScheduleDidChange"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.refreshSmartStateFromNative()
+            }
+        )
         loadWeb()
     }
 
