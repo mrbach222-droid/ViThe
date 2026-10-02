@@ -169,8 +169,23 @@ final class DynamicIslandManager {
         }
     }
 
+    func end(planID: String) async {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
+
+        for activity in Activity<HenDiActivityAttributes>.activities where activity.attributes.planID == planID {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+
+        if let persisted = loadPersisted(), persisted.planId == planID {
+            try? fm.removeItem(at: payloadURL)
+        }
+    }
+
     func endAll() async {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:Self.taskID)
-        for a in Activity<HenDiActivityAttributes>.activities { await a.end(nil,dismissalPolicy:.immediate) }
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
+        for activity in Activity<HenDiActivityAttributes>.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        try? fm.removeItem(at: payloadURL)
     }
 }
