@@ -1,7 +1,6 @@
 import ActivityKit
 import BackgroundTasks
 import Foundation
-import UIKit
 
 final class DynamicIslandManager {
     static let shared = DynamicIslandManager()
@@ -10,9 +9,13 @@ final class DynamicIslandManager {
     struct StopPayload: Codable {
         var emoji: String
         var name: String
+        var address: String?
+        var latitude: Double?
+        var longitude: Double?
         var startAt: String
         var endAt: String
-        var nextDistanceKm: Double?
+        var durationMinutes: Int?
+        var fallbackTravelMinutesToNext: Int?
     }
 
     struct Payload: Codable {
@@ -25,155 +28,274 @@ final class DynamicIslandManager {
     }
 
     private let fm = FileManager.default
+
     private let isoFractional: ISO8601DateFormatter = {
-        let f=ISO8601DateFormatter(); f.formatOptions=[.withInternetDateTime,.withFractionalSeconds]; return f
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
     }()
+
     private let isoPlain: ISO8601DateFormatter = {
-        let f=ISO8601DateFormatter(); f.formatOptions=[.withInternetDateTime]; return f
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
     }()
 
     private init() {}
 
     private var directory: URL {
-        fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("HenDi",isDirectory:true)
-    }
-    private var payloadURL: URL { directory.appendingPathComponent("live_activity_payload.json") }
-
-    private func date(_ s:String) -> Date? { isoFractional.date(from:s) ?? isoPlain.date(from:s) }
-
-    private func parse(_ object:[String:Any]) throws -> Payload {
-        let data=try JSONSerialization.data(withJSONObject: object)
-        var p=try JSONDecoder().decode(Payload.self,from:data)
-        p.title=String(p.title.prefix(64))
-        p.stops=Array(p.stops.prefix(8)).map {
-            StopPayload(emoji:String($0.emoji.prefix(4)),name:String($0.name.prefix(48)),startAt:$0.startAt,endAt:$0.endAt,nextDistanceKm:$0.nextDistanceKm)
-        }
-        guard !p.appointmentId.isEmpty,!p.planId.isEmpty,!p.stops.isEmpty else {
-            throw NSError(domain:"HenDiLive",code:1,userInfo:[NSLocalizedDescriptionKey:"Timeline không hợp lệ."])
-        }
-        return p
+        fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("HenDi", isDirectory: true)
     }
 
-    private func persist(_ payload:Payload) {
+    private var payloadURL: URL {
+        directory.appendingPathComponent("live_activity_payload.json")
+    }
+
+    private func date(_ value: String) -> Date? {
+        isoFractional.date(from: value) ?? isoPlain.date(from: value)
+    }
+
+    private func parse(_ object: [String: Any]) throws -> Payload {
+        let data = try JSONSerialization.data(withJSONObject: object)
+        var payload = try JSONDecoder().decode(Payload.self, from: data)
+
+        payload.title = String(payload.title.prefix(64))
+        payload.stops = Array(payload.stops.prefix(8)).map {
+            StopPayload(
+                emoji: String($0.emoji.prefix(4)),
+                name: String($0.name.prefix(48)),
+                address: String(($0.address ?? "").prefix(160)),
+                latitude: $0.latitude,
+                longitude: $0.longitude,
+                startAt: $0.startAt,
+                endAt: $0.endAt,
+                durationMinutes: $0.durationMinutes,
+                fallbackTravelMinutesToNext: $0.fallbackTravelMinutesToNext
+            )
+        }
+
+        guard !payload.appointmentId.isEmpty,
+              !payload.planId.isEmpty,
+              !payload.stops.isEmpty else {
+            throw NSError(
+                domain: "HenDiLive",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Timeline không hợp lệ."]
+            )
+        }
+
+        return payload
+    }
+
+    private func persist(_ payload: Payload) {
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        if let data=try? JSONEncoder().encode(payload) { try? data.write(to:payloadURL,options:.atomic) }
+        if let data = try? JSONEncoder().encode(payload) {
+            try? data.write(to: payloadURL, options: .atomic)
+        }
     }
 
     private func loadPersisted() -> Payload? {
-        guard let data=try? Data(contentsOf:payloadURL) else{return nil}
-        return try? JSONDecoder().decode(Payload.self,from:data)
+        guard let data = try? Data(contentsOf: payloadURL) else { return nil }
+        return try? JSONDecoder().decode(Payload.self, from: data)
     }
 
-    private func attributes(_ p:Payload) -> HenDiActivityAttributes? {
-        guard let start=date(p.startAt),let end=date(p.endAt) else{return nil}
-        let stops=p.stops.compactMap { s -> HenDiActivityAttributes.Stop? in
-            guard let a=date(s.startAt),let b=date(s.endAt) else{return nil}
-            return .init(emoji:s.emoji,name:s.name,startAt:a,endAt:b,nextDistanceKm:s.nextDistanceKm)
+    private func attributes(_ payload: Payload) -> HenDiActivityAttributes? {
+        guard let start = date(payload.startAt),
+              let end = date(payload.endAt) else { return nil }
+
+        let stops = payload.stops.compactMap { stop -> HenDiActivityAttributes.Stop? in
+            guard let startAt = date(stop.startAt),
+                  let endAt = date(stop.endAt) else { return nil }
+
+            return .init(
+                emoji: stop.emoji,
+                name: stop.name,
+                address: stop.address ?? "",
+                latitude: stop.latitude,
+                longitude: stop.longitude,
+                startAt: startAt,
+                endAt: endAt,
+                durationMinutes: max(1, stop.durationMinutes ?? Int(round(endAt.timeIntervalSince(startAt) / 60))),
+                fallbackTravelMinutesToNext: stop.fallbackTravelMinutesToNext
+            )
         }
-        guard !stops.isEmpty else{return nil}
-        return .init(appointmentID:p.appointmentId,planID:p.planId,title:p.title,startAt:start,endAt:end,stops:stops)
+
+        guard !stops.isEmpty else { return nil }
+
+        return .init(
+            appointmentID: payload.appointmentId,
+            planID: payload.planId,
+            title: payload.title,
+            startAt: start,
+            endAt: end,
+            stops: stops
+        )
     }
 
-    private func currentIndex(for attrs:HenDiActivityAttributes,now:Date=Date()) -> Int {
-        guard !attrs.stops.isEmpty else { return 0 }
-        if now < attrs.stops[0].startAt { return 0 }
-        if let i = attrs.stops.firstIndex(where: { now >= $0.startAt && now < $0.endAt }) { return i }
+    private func initialState(for attrs: HenDiActivityAttributes) -> HenDiActivityAttributes.ContentState {
+        let legs: [Int]
         if attrs.stops.count > 1 {
-            for i in 0..<(attrs.stops.count - 1) {
-                if now >= attrs.stops[i].endAt && now < attrs.stops[i + 1].startAt { return i }
+            legs = (0..<(attrs.stops.count - 1)).map { index in
+                attrs.stops[index].fallbackTravelMinutesToNext
+                    ?? max(1, Int(round(attrs.stops[index + 1].startAt.timeIntervalSince(attrs.stops[index].endAt) / 60)))
             }
+        } else {
+            legs = []
         }
-        return max(0, attrs.stops.count - 1)
+
+        return .init(
+            currentIndex: 0,
+            updatedAt: Date(),
+            phase: "approaching",
+            actualArrivalAt: nil,
+            etaMinutes: nil,
+            distanceKm: nil,
+            projectedStartTimes: attrs.stops.map(\.startAt),
+            arrivedIndices: [],
+            legTravelMinutes: legs
+        )
     }
 
     func registerBackgroundRefresh() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier:Self.taskID,using:nil) { task in
-            guard let refresh=task as? BGAppRefreshTask else { task.setTaskCompleted(success:false); return }
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.taskID, using: nil) { task in
+            guard let refresh = task as? BGAppRefreshTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+
             refresh.expirationHandler = {}
             Task {
                 await self.refreshExistingFromDisk()
-                refresh.setTaskCompleted(success:true)
+                refresh.setTaskCompleted(success: true)
             }
         }
     }
 
-    private func scheduleRefresh(for attrs:HenDiActivityAttributes) {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier:Self.taskID)
-        let now=Date()
-        let future=attrs.stops.flatMap{[$0.startAt,$0.endAt]}.filter{$0>now.addingTimeInterval(15)}.sorted().first
-        guard let next=future else{return}
-        let req=BGAppRefreshTaskRequest(identifier:Self.taskID)
-        req.earliestBeginDate=next.addingTimeInterval(-15)
-        try? BGTaskScheduler.shared.submit(req)
-    }
-
-    func sync(object:[String:Any],completion:@escaping(Result<[String:Any],Error>)->Void) {
+    func sync(
+        object: [String: Any],
+        completion: @escaping (Result<[String: Any], Error>) -> Void
+    ) {
         do {
-            let payload=try parse(object)
+            let payload = try parse(object)
             persist(payload)
-            guard let attrs=attributes(payload) else { throw NSError(domain:"HenDiLive",code:2,userInfo:[NSLocalizedDescriptionKey:"Không đọc được giờ của Plan."]) }
-            let now=Date()
-            if now >= attrs.endAt {
-                Task { await self.endAll(); DispatchQueue.main.async{completion(.success(["started":false,"ended":true]))} }
-                return
+
+            guard let attrs = attributes(payload) else {
+                throw NSError(
+                    domain: "HenDiLive",
+                    code: 2,
+                    userInfo: [NSLocalizedDescriptionKey: "Không đọc được dữ liệu Plan."]
+                )
             }
 
-            if let existing=Activity<HenDiActivityAttributes>.activities.first(where:{$0.attributes.appointmentID==attrs.appointmentID}) {
-                let state=HenDiActivityAttributes.ContentState(currentIndex:currentIndex(for:attrs),updatedAt:now)
+            let now = Date()
+            if now >= attrs.endAt.addingTimeInterval(4 * 60 * 60) {
                 Task {
-                    await existing.update(ActivityContent(state:state,staleDate:attrs.endAt))
-                    self.scheduleRefresh(for:attrs)
-                    DispatchQueue.main.async{completion(.success(["started":true,"updated":true]))}
+                    await self.endAll()
+                    DispatchQueue.main.async {
+                        completion(.success(["started": false, "ended": true]))
+                    }
                 }
                 return
             }
 
-            let secondsUntil=attrs.startAt.timeIntervalSince(now)
-            guard secondsUntil <= 4*60*60 else {
-                completion(.success(["started":false,"scheduled":true,"reason":"too_early"]))
+            if Activity<HenDiActivityAttributes>.activities.contains(where: {
+                $0.attributes.appointmentID == attrs.appointmentID
+            }) {
+                SmartPlanLocationManager.shared.activate(attributes: attrs)
+                completion(.success(["started": true, "updated": true, "smartArrival": true]))
                 return
             }
+
+            let secondsUntil = attrs.startAt.timeIntervalSince(now)
+            guard secondsUntil <= 4 * 60 * 60 else {
+                completion(.success([
+                    "started": false,
+                    "scheduled": true,
+                    "reason": "too_early"
+                ]))
+                return
+            }
+
             guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-                throw NSError(domain:"HenDiLive",code:3,userInfo:[NSLocalizedDescriptionKey:"Live Activities đang bị tắt trong Cài đặt."])
+                throw NSError(
+                    domain: "HenDiLive",
+                    code: 3,
+                    userInfo: [NSLocalizedDescriptionKey: "Live Activities đang bị tắt trong Cài đặt."]
+                )
             }
 
             Task {
                 do {
-                    for a in Activity<HenDiActivityAttributes>.activities { await a.end(nil,dismissalPolicy:.immediate) }
-                    let state=HenDiActivityAttributes.ContentState(currentIndex:self.currentIndex(for:attrs),updatedAt:now)
-                    _=try Activity<HenDiActivityAttributes>.request(attributes:attrs,content:ActivityContent(state:state,staleDate:attrs.endAt),pushType:nil)
-                    self.scheduleRefresh(for:attrs)
-                    DispatchQueue.main.async{completion(.success(["started":true,"updated":false]))}
+                    for activity in Activity<HenDiActivityAttributes>.activities {
+                        await activity.end(nil, dismissalPolicy: .immediate)
+                    }
+
+                    let state = self.initialState(for: attrs)
+                    _ = try Activity<HenDiActivityAttributes>.request(
+                        attributes: attrs,
+                        content: ActivityContent(state: state, staleDate: nil),
+                        pushType: nil
+                    )
+
+                    await MainActor.run {
+                        SmartPlanLocationManager.shared.activate(attributes: attrs)
+                    }
+
+                    DispatchQueue.main.async {
+                        completion(.success([
+                            "started": true,
+                            "updated": false,
+                            "smartArrival": true
+                        ]))
+                    }
                 } catch {
-                    DispatchQueue.main.async{completion(.failure(error))}
+                    DispatchQueue.main.async {
+                        completion(.failure(error))
+                    }
                 }
             }
-        } catch { completion(.failure(error)) }
+        } catch {
+            completion(.failure(error))
+        }
     }
 
     func refreshExistingFromDisk() async {
-        guard let p=loadPersisted(),let attrs=attributes(p) else{return}
-        let now=Date()
-        if now>=attrs.endAt { await endAll(); return }
-        let state=HenDiActivityAttributes.ContentState(currentIndex:currentIndex(for:attrs,now:now),updatedAt:now)
-        for a in Activity<HenDiActivityAttributes>.activities where a.attributes.appointmentID==attrs.appointmentID {
-            await a.update(ActivityContent(state:state,staleDate:attrs.endAt))
+        guard let payload = loadPersisted(),
+              let attrs = attributes(payload) else { return }
+
+        if Date() >= attrs.endAt.addingTimeInterval(4 * 60 * 60) {
+            await endAll()
+            return
         }
-        scheduleRefresh(for:attrs)
+
+        await MainActor.run {
+            SmartPlanLocationManager.shared.resume(attributes: attrs)
+        }
     }
 
-    func refreshFromDisk(completion:@escaping([String:Any])->Void) {
+    func refreshFromDisk(completion: @escaping ([String: Any]) -> Void) {
         Task {
             await refreshExistingFromDisk()
-            DispatchQueue.main.async{completion(["active":!Activity<HenDiActivityAttributes>.activities.isEmpty])}
+            DispatchQueue.main.async {
+                completion([
+                    "active": !Activity<HenDiActivityAttributes>.activities.isEmpty,
+                    "smartArrival": true
+                ])
+            }
         }
     }
 
     func end(planID: String) async {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
 
-        for activity in Activity<HenDiActivityAttributes>.activities where activity.attributes.planID == planID {
+        for activity in Activity<HenDiActivityAttributes>.activities
+        where activity.attributes.planID == planID {
             await activity.end(nil, dismissalPolicy: .immediate)
+        }
+
+        await MainActor.run {
+            SmartPlanLocationManager.shared.stop(planID: planID)
         }
 
         if let persisted = loadPersisted(), persisted.planId == planID {
@@ -183,9 +305,15 @@ final class DynamicIslandManager {
 
     func endAll() async {
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
+
         for activity in Activity<HenDiActivityAttributes>.activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
+
+        await MainActor.run {
+            SmartPlanLocationManager.shared.stopAll()
+        }
+
         try? fm.removeItem(at: payloadURL)
     }
 }
