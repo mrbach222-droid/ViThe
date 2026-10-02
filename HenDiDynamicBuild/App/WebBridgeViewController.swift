@@ -208,6 +208,17 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             DynamicIslandManager.shared.refreshFromDisk { value in
                 self.reply(id: id, data: value)
             }
+        case "endLiveActivityForPlan":
+            guard let obj = data as? [String: Any],
+                  let planID = obj["planId"] as? String,
+                  !planID.isEmpty else {
+                reply(id: id, error: "Thiếu planId.")
+                return
+            }
+            Task {
+                await DynamicIslandManager.shared.end(planID: planID)
+                self.reply(id: id, data: ["ended": true, "planId": planID])
+            }
         case "endLiveActivity":
             Task {
                 await DynamicIslandManager.shared.endAll()
