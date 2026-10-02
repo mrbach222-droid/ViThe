@@ -83,31 +83,65 @@ private struct LockScreenPlanView: View {
     let context: ActivityViewContext<HenDiActivityAttributes>
 
     var body: some View {
-        let idx=min(max(0,context.state.currentIndex),max(0,context.attributes.stops.count-1))
-        let current=context.attributes.stops[idx]
-        let next=idx+1<context.attributes.stops.count ? context.attributes.stops[idx+1] : nil
-        VStack(alignment:.leading,spacing:8) {
-            HStack {
-                Text(current.emoji).font(.title2)
-                VStack(alignment:.leading,spacing:2) {
-                    Text("HẸN ĐI • \(current.startAt.hendiTime)").font(.caption.bold()).foregroundStyle(.secondary)
-                    Text(current.name).font(.title3.bold()).lineLimit(1)
+        let idx = min(max(0, context.state.currentIndex), max(0, context.attributes.stops.count - 1))
+        let current = context.attributes.stops[idx]
+        let next = idx + 1 < context.attributes.stops.count ? context.attributes.stops[idx + 1] : nil
+
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 10) {
+                Text(current.emoji)
+                    .font(.title2)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("HẸN ĐI • \(current.startAt.hendiTime)")
+                        .font(.caption.bold())
+                        .foregroundStyle(.white.opacity(0.82))
+
+                    Text(current.name)
+                        .font(.title3.bold())
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
                 }
-                Spacer()
-                if Date()<current.endAt {
-                    Text(timerInterval:Date()...current.endAt,countsDown:true).font(.caption.bold()).monospacedDigit()
+
+                Spacer(minLength: 8)
+
+                if Date() < current.endAt {
+                    Text(timerInterval: Date()...current.endAt, countsDown: true)
+                        .font(.caption.bold())
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
                 }
             }
-            if let n=next {
-                HStack(spacing:5) {
-                    Text("Tiếp:").foregroundStyle(.secondary)
-                    Text(n.emoji+" "+n.startAt.hendiTime+" • "+n.name).lineLimit(1)
-                    Spacer()
-                    if let km=current.nextDistanceKm { Text(String(format:"%.1f km",km)).foregroundStyle(.secondary) }
-                }.font(.caption)
+
+            if let n = next {
+                HStack(spacing: 5) {
+                    Text("Tiếp:")
+                        .foregroundStyle(.white.opacity(0.72))
+
+                    Text(n.emoji + " " + n.startAt.hendiTime + " • " + n.name)
+                        .foregroundStyle(.white.opacity(0.94))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+
+                    Spacer(minLength: 4)
+
+                    if let km = current.nextDistanceKm {
+                        Text(String(format: "%.1f km", km))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .monospacedDigit()
+                    }
+                }
+                .font(.caption)
             }
-            Text(context.attributes.stops.map{"\($0.startAt.hendiTime) \($0.name)"}.joined(separator:"  ›  "))
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-        }.padding(.horizontal,14).padding(.vertical,12)
+
+            Text(context.attributes.stops.map { "\($0.startAt.hendiTime) \($0.name)" }.joined(separator: "  ›  "))
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.white.opacity(0.68))
+                .lineLimit(2)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .foregroundStyle(.white)
     }
 }
