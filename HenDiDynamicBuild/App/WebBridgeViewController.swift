@@ -45,6 +45,15 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                 self?.refreshSmartStateFromNative()
             }
         )
+        keyboardObservers.append(
+            NotificationCenter.default.addObserver(
+                forName: Notification.Name("HenDiNeedsAlwaysLocation"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.showAlwaysLocationHelp()
+            }
+        )
         loadWeb()
     }
 
@@ -70,6 +79,21 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         label.textAlignment = .center
         label.frame = view.bounds.insetBy(dx: 30, dy: 100)
         view.addSubview(label)
+    }
+
+    private func showAlwaysLocationHelp() {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(
+            title: "Cho phép vị trí “Luôn luôn”",
+            message: "Để Hẹn Đi tự đổi “Đang đến” thành “✓ Đã đến” khi bạn đang dùng Google Maps hoặc khóa màn hình, hãy cho phép Vị trí = Luôn luôn và bật Vị trí chính xác.",
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Để sau", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Mở Cài đặt", style: .default) { _ in
+            guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+            UIApplication.shared.open(url)
+        })
+        present(alert, animated: true)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
