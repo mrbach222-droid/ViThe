@@ -75,9 +75,15 @@ final class DynamicIslandManager {
     }
 
     private func currentIndex(for attrs:HenDiActivityAttributes,now:Date=Date()) -> Int {
-        if let i=attrs.stops.firstIndex(where:{ now >= $0.startAt && now < $0.endAt }) { return i }
+        guard !attrs.stops.isEmpty else { return 0 }
         if now < attrs.stops[0].startAt { return 0 }
-        return max(0,attrs.stops.count-1)
+        if let i = attrs.stops.firstIndex(where: { now >= $0.startAt && now < $0.endAt }) { return i }
+        if attrs.stops.count > 1 {
+            for i in 0..<(attrs.stops.count - 1) {
+                if now >= attrs.stops[i].endAt && now < attrs.stops[i + 1].startAt { return i }
+            }
+        }
+        return max(0, attrs.stops.count - 1)
     }
 
     func registerBackgroundRefresh() {
