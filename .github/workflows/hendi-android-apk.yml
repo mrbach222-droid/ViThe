@@ -1,0 +1,58 @@
+name: Build HenDi Android APK
+
+on:
+  push:
+    branches:
+      - hendi-android-v1.0.25
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Reconstruct Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat hendi_build_chunks/part_* | tr -d '\n\r' | base64 -d > /tmp/HenDi_Android_Project.zip
+          unzip -q /tmp/HenDi_Android_Project.zip -d /tmp/hendi-src
+          test -f /tmp/hendi-src/HenDi_Android/app/build.gradle
+          echo "PROJECT_DIR=/tmp/hendi-src/HenDi_Android" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 35 SDK
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          gradle :app:assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/HenDi-v1.0.25-Android.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: HenDi-v1.0.25-Android
+          path: HenDi-v1.0.25-Android.apk
+          if-no-files-found: error
+          retention-days: 30
