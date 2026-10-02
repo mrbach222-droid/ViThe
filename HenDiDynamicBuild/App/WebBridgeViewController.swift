@@ -199,6 +199,23 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                     self?.reply(id: id, error: e.localizedDescription)
                 }
             }
+        case "generateOnlinePlan":
+            let options = data as? [String: Any] ?? [:]
+            LocationBroker.shared.request { [weak self] result in
+                switch result {
+                case .failure(let e):
+                    self?.reply(id: id, error: e.localizedDescription)
+                case .success(let location):
+                    Task {
+                        do {
+                            let value = try await OnlinePlanService.shared.generate(origin: location, options: options)
+                            self?.reply(id: id, data: value)
+                        } catch {
+                            self?.reply(id: id, error: error.localizedDescription)
+                        }
+                    }
+                }
+            }
         case "openMap":
             openMap(data as? [String: Any] ?? [:])
             reply(id: id, data: ["opened": true])
