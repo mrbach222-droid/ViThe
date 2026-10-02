@@ -301,10 +301,14 @@ final class OnlinePlanService {
 
         if let category {
             let blockedCategories: Set<MKPointOfInterestCategory> = [
-                .spa, .hospital, .pharmacy, .school, .university,
-                .fireStation, .police, .atm, .animalService
+                .hospital, .pharmacy, .school, .university,
+                .fireStation, .police, .atm
             ]
             if blockedCategories.contains(category) { return false }
+
+            // Một số category mới chỉ có constant từ iOS 18; rawValue giữ tương thích ngược.
+            let raw = category.rawValue.lowercased()
+            if raw.contains("spa") || raw.contains("animalservice") { return false }
         }
 
         let categoryMatch: Bool
@@ -320,20 +324,20 @@ final class OnlinePlanService {
 
         case "walk":
             let allowed: Set<MKPointOfInterestCategory> = [
-                .park, .nationalPark, .museum, .landmark, .nationalMonument,
-                .library, .beach, .marina, .zoo, .aquarium, .castle, .fortress
+                .park, .nationalPark, .museum,
+                .library, .beach, .marina, .zoo, .aquarium
             ]
             categoryMatch = category.map { allowed.contains($0) } ?? false
 
         case "activity":
             let allowed: Set<MKPointOfInterestCategory> = [
                 .movieTheater, .museum, .theater, .amusementPark,
-                .aquarium, .zoo, .musicVenue
+                .aquarium, .zoo
             ]
             categoryMatch = category.map { allowed.contains($0) } ?? false
 
         case "night":
-            categoryMatch = category == .nightlife || category == .musicVenue || category == .restaurant
+            categoryMatch = category == .nightlife || category == .restaurant
 
         case "indoor":
             let allowed: Set<MKPointOfInterestCategory> = [
