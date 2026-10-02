@@ -12,8 +12,9 @@ struct HenDiPlanLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for:HenDiActivityAttributes.self) { context in
             LockScreenPlanView(context:context)
-                .activityBackgroundTint(Color(red:0.12,green:0.04,blue:0.08).opacity(0.96))
+                .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(.white)
+                .environment(\.colorScheme, .dark)
                 .widgetURL(deepLink(context.attributes.planID))
         } dynamicIsland: { context in
             let idx=min(max(0,context.state.currentIndex),max(0,context.attributes.stops.count-1))
@@ -95,11 +96,11 @@ private struct LockScreenPlanView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("HẸN ĐI • \(current.startAt.hendiTime)")
                         .font(.caption.bold())
-                        .foregroundStyle(.white.opacity(0.82))
+                        .foregroundColor(.white).opacity(0.88)
 
                     Text(current.name)
                         .font(.title3.bold())
-                        .foregroundStyle(.white)
+                        .foregroundColor(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.78)
                 }
@@ -110,17 +111,17 @@ private struct LockScreenPlanView: View {
                     Text(timerInterval: Date()...current.endAt, countsDown: true)
                         .font(.caption.bold())
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundColor(.white)
                 }
             }
 
             if let n = next {
                 HStack(spacing: 5) {
                     Text("Tiếp:")
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundColor(.white).opacity(0.78)
 
                     Text(n.emoji + " " + n.startAt.hendiTime + " • " + n.name)
-                        .foregroundStyle(.white.opacity(0.94))
+                        .foregroundColor(.white).opacity(0.96)
                         .lineLimit(1)
                         .minimumScaleFactor(0.78)
 
@@ -128,7 +129,7 @@ private struct LockScreenPlanView: View {
 
                     if let km = current.nextDistanceKm {
                         Text(String(format: "%.1f km", km))
-                            .foregroundStyle(.white.opacity(0.78))
+                            .foregroundColor(.white).opacity(0.82)
                             .monospacedDigit()
                     }
                 }
@@ -137,11 +138,11 @@ private struct LockScreenPlanView: View {
 
             Text(context.attributes.stops.map { "\($0.startAt.hendiTime) \($0.name)" }.joined(separator: "  ›  "))
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(.white.opacity(0.68))
+                .foregroundColor(.white).opacity(0.76)
                 .lineLimit(2)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .foregroundStyle(.white)
+        .foregroundColor(.white)
     }
 }
