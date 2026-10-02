@@ -84,6 +84,11 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         webView.evaluateJavaScript("window.HenDiDynamic && window.HenDiDynamic.sync && window.HenDiDynamic.sync();")
     }
 
+    func refreshSmartStateFromNative() {
+        guard webView?.url != nil else { return }
+        webView.evaluateJavaScript("window.HenDiSmart && window.HenDiSmart.refresh && window.HenDiSmart.refresh();")
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         if message.name == "visuals" {
             handleVisual(message.body)
