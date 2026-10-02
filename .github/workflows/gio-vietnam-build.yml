@@ -1,0 +1,60 @@
+name: Build Gio Viet Nam unsigned IPA
+
+on:
+  push:
+    branches: [ gio-vietnam-live-clock-v1 ]
+    paths:
+      - "GioVietNam/**"
+      - ".github/workflows/gio-vietnam-build.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: GioVietNam
+        run: xcodegen generate
+
+      - name: Build unsigned archive
+        working-directory: GioVietNam
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project GioVietNam.xcodeproj \
+            -scheme GioVietNam \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PWD/build/GioVietNam.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA
+        working-directory: GioVietNam
+        run: |
+          set -euo pipefail
+          mkdir -p build/Payload
+          cp -R build/GioVietNam.xcarchive/Products/Applications/GioVietNam.app build/Payload/
+          cd build
+          zip -qry GioVietNam-v1.0.0-unsigned.ipa Payload
+
+      - name: Verify embedded Live Activity extension
+        working-directory: GioVietNam
+        run: |
+          set -euo pipefail
+          test -d build/Payload/GioVietNam.app/PlugIns/GioVietNamLiveActivity.appex
+          echo "Live Activity extension embedded OK"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: GioVietNam-v1.0.0-unsigned
+          path: GioVietNam/build/GioVietNam-v1.0.0-unsigned.ipa
+          if-no-files-found: error
