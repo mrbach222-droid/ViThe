@@ -227,14 +227,15 @@ struct HomeView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color.teal.gradient)
-                    .frame(width: 58, height: 58)
-                Image(systemName: "doc.viewfinder")
-                    .font(.system(size: 28, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
+            Image("BachScanLogo")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 58, height: 58)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.teal.opacity(0.24), lineWidth: 1)
+                }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Bách Scan")
