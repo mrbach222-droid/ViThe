@@ -265,6 +265,68 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                     }
                 }
             }
+        case "socialConfigure":
+            do {
+                let value = try FirebaseSyncService.shared.configure(data as? [String: Any] ?? [:])
+                reply(id: id, data: value)
+            } catch {
+                reply(id: id, error: error.localizedDescription)
+            }
+        case "socialClear":
+            reply(id: id, data: FirebaseSyncService.shared.clear())
+        case "socialStatus":
+            reply(id: id, data: FirebaseSyncService.shared.status())
+        case "socialPushPlan":
+            guard let plan = data as? [String: Any] else {
+                reply(id: id, error: "Plan chia sẻ không hợp lệ.")
+                return
+            }
+            Task {
+                do { self.reply(id: id, data: try await FirebaseSyncService.shared.pushPlan(plan)) }
+                catch { self.reply(id: id, error: error.localizedDescription) }
+            }
+        case "socialDeletePlan":
+            guard let planID = (data as? [String: Any])?["planId"] as? String else {
+                reply(id: id, error: "Thiếu planId.")
+                return
+            }
+            Task {
+                do { self.reply(id: id, data: try await FirebaseSyncService.shared.deletePlan(planID)) }
+                catch { self.reply(id: id, error: error.localizedDescription) }
+            }
+        case "socialMarkVisited":
+            let obj = data as? [String: Any] ?? [:]
+            guard let planID = obj["planId"] as? String else {
+                reply(id: id, error: "Thiếu planId.")
+                return
+            }
+            Task {
+                do {
+                    self.reply(
+                        id: id,
+                        data: try await FirebaseSyncService.shared.markVisited(
+                            planID: planID,
+                            title: obj["title"] as? String
+                        )
+                    )
+                } catch {
+                    self.reply(id: id, error: error.localizedDescription)
+                }
+            }
+        case "socialUnmarkVisited":
+            guard let planID = (data as? [String: Any])?["planId"] as? String else {
+                reply(id: id, error: "Thiếu planId.")
+                return
+            }
+            Task {
+                do { self.reply(id: id, data: try await FirebaseSyncService.shared.unmarkVisited(planID: planID)) }
+                catch { self.reply(id: id, error: error.localizedDescription) }
+            }
+        case "socialFetch":
+            Task {
+                do { self.reply(id: id, data: try await FirebaseSyncService.shared.fetchSharedData()) }
+                catch { self.reply(id: id, error: error.localizedDescription) }
+            }
         case "openMap":
             openMap(data as? [String: Any] ?? [:])
             reply(id: id, data: ["opened": true])
