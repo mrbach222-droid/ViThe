@@ -1,0 +1,353 @@
+import SwiftUI
+import UIKit
+import PhotosUI
+import VisionKit
+import Vision
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import PDFKit
+import UniformTypeIdentifiers
+
+@main
+struct BachScanApp: App {
+    var body: some Scene {
+        WindowGroup {
+            HomeView()
+                .preferredColorScheme(.light)
+        }
+    }
+}
+
+struct ScanBatch: Identifiable {
+    let id = UUID()
+    let images: [UIImage]
+}
+
+struct HomeView: View {
+    @State private var showCameraScanner = false
+    @State private var cameraBatch: ScanBatch?
+    @State private var importItems: [PhotosPickerItem] = []
+    @State private var importBatch: ScanBatch?
+    @State private var showImageToPDF = false
+    @State private var showPDFToJPG = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Color(.systemGroupedBackground).ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 18) {
+                        header
+
+                        VStack(spacing: 12) {
+                            ActionCard(
+                                title: "Quét giấy tờ",
+                                subtitle: "Chụp tự nhận viền · cân thẳng · lọc màu",
+                                icon: "doc.viewfinder",
+                                tint: .teal
+                            ) {
+                                showCameraScanner = true
+                            }
+
+                            PhotosPicker(
+                                selection: $importItems,
+                                maxSelectionCount: 30,
+                                matching: .images
+                            ) {
+                                ActionCardLabel(
+                                    title: "Chọn ảnh để scan",
+                                    subtitle: "Kéo 4 góc · sửa méo · xuất PDF/JPG",
+                                    icon: "photo.on.rectangle.angled",
+                                    tint: .blue
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            ActionCard(
+                                title: "Ảnh → PDF",
+                                subtitle: "Ghép nhiều ảnh thành một file PDF",
+                                icon: "photo.stack.fill",
+                                tint: .indigo
+                            ) {
+                                showImageToPDF = true
+                            }
+
+                            ActionCard(
+                                title: "PDF → JPG",
+                                subtitle: "Tách từng trang PDF thành ảnh JPG",
+                                icon: "doc.richtext.fill",
+                                tint: .orange
+                            ) {
+                                showPDFToJPG = true
+                            }
+                        }
+
+                        privacyCard
+                    }
+                    .padding(16)
+                    .padding(.bottom, 30)
+                }
+            }
+            .navigationBarHidden(true)
+        }
+        .sheet(isPresented: $showCameraScanner) {
+            DocumentCameraView { images in
+                showCameraScanner = false
+                if !images.isEmpty {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                        cameraBatch = ScanBatch(images: images)
+                    }
+                }
+            } onCancel: {
+                showCameraScanner = false
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $cameraBatch) { batch in
+            ScanEditorView(images: batch.images, title: "Bản scan")
+        }
+        .fullScreenCover(item: $importBatch) { batch in
+            ImportedScanFlow(images: batch.images)
+        }
+        .fullScreenCover(isPresented: $showImageToPDF) {
+            ImageToPDFView()
+        }
+        .fullScreenCover(isPresented: $showPDFToJPG) {
+            PDFToJPGView()
+        }
+        .onChange(of: importItems) { items in
+            guard !items.isEmpty else { return }
+            Task {
+                let images = await ImageLoader.load(items)
+                await MainActor.run {
+                    importItems = []
+                    if !images.isEmpty {
+                        importBatch = ScanBatch(images: images)
+                    }
+                }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.teal.gradient)
+                    .frame(width: 58, height: 58)
+                Image(systemName: "doc.viewfinder")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Bách Scan")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                Text("Scan giấy tờ nhanh · gọn · offline")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+    }
+
+    private var privacyCard: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "lock.shield.fill")
+                .font(.title3)
+                .foregroundStyle(.green)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Xử lý ngay trên iPhone")
+                    .font(.subheadline.bold())
+                Text("Ảnh và PDF không cần tải lên máy chủ. File chỉ được tạo khi bạn chủ động xuất hoặc chia sẻ.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+struct ActionCard: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ActionCardLabel(title: title, subtitle: subtitle, icon: icon, tint: tint)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ActionCardLabel: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(tint.opacity(0.14))
+                    .frame(width: 52, height: 52)
+                Image(systemName: icon)
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(tint)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.subheadline.bold())
+                .foregroundStyle(.tertiary)
+        }
+        .padding(14)
+        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.black.opacity(0.04), lineWidth: 1)
+        }
+    }
+}
+
+struct DocumentCameraView: UIViewControllerRepresentable {
+    let onComplete: ([UIImage]) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onComplete: onComplete, onCancel: onCancel)
+    }
+
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let vc = VNDocumentCameraViewController()
+        vc.delegate = context.coordinator
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: VNDocumentCameraViewController, context: Context) {}
+
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        let onComplete: ([UIImage]) -> Void
+        let onCancel: () -> Void
+
+        init(onComplete: @escaping ([UIImage]) -> Void, onCancel: @escaping () -> Void) {
+            self.onComplete = onComplete
+            self.onCancel = onCancel
+        }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            var images: [UIImage] = []
+            for i in 0..<scan.pageCount {
+                images.append(scan.imageOfPage(at: i).normalizedUp())
+            }
+            onComplete(images)
+        }
+
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+            onCancel()
+        }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+            onCancel()
+        }
+    }
+}
+
+enum ImageLoader {
+    static func load(_ items: [PhotosPickerItem]) async -> [UIImage] {
+        var result: [UIImage] = []
+        for item in items {
+            if let data = try? await item.loadTransferable(type: Data.self),
+               let image = UIImage(data: data) {
+                result.append(image.normalizedUp())
+            }
+        }
+        return result
+    }
+}
+
+extension UIImage {
+    func normalizedUp() -> UIImage {
+        if imageOrientation == .up { return self }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+enum FileMaker {
+    static func pdf(from images: [UIImage], name: String = "BachScan") throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(name)-\(Int(Date().timeIntervalSince1970)).pdf")
+
+        let a4 = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let renderer = UIGraphicsPDFRenderer(bounds: a4)
+
+        try renderer.writePDF(to: url) { ctx in
+            for image in images {
+                ctx.beginPage()
+                UIColor.white.setFill()
+                ctx.fill(a4)
+
+                let inset = a4.insetBy(dx: 18, dy: 18)
+                let ratio = min(inset.width / image.size.width, inset.height / image.size.height)
+                let target = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+                let rect = CGRect(
+                    x: a4.midX - target.width / 2,
+                    y: a4.midY - target.height / 2,
+                    width: target.width,
+                    height: target.height
+                )
+                image.draw(in: rect)
+            }
+        }
+
+        return url
+    }
+
+    static func jpgs(from images: [UIImage], quality: CGFloat = 0.94, prefix: String = "BachScan") -> [URL] {
+        var urls: [URL] = []
+        for (index, image) in images.enumerated() {
+            guard let data = image.jpegData(compressionQuality: quality) else { continue }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(String(format: "%@_%03d.jpg", prefix, index + 1))
+            do {
+                try data.write(to: url, options: .atomic)
+                urls.append(url)
+            } catch {}
+        }
+        return urls
+    }
+}
