@@ -1,0 +1,62 @@
+name: Build unsigned Bach Tools IPA
+
+on:
+  push:
+    branches: [bachtools-v1]
+    paths:
+      - "BachTools/**"
+      - "bachtools.yml"
+      - ".github/workflows/build-bachtools-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec bachtools.yml
+
+      - name: Build device app unsigned
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild \
+            -project BachTools.xcodeproj \
+            -scheme BachTools \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build/xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/BachTools.app"
+          test -d "$APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/BachTools.app
+          /usr/bin/zip -qry BachTools_unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BachTools-unsigned-ipa
+          path: BachTools_unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BachTools-build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
