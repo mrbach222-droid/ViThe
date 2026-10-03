@@ -22,64 +22,10 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Generate app icon asset
+      - name: Verify branding assets
         run: |
-          cat > /tmp/make_icon.swift <<'SWIFT'
-          import AppKit
-
-          let size = NSSize(width: 1024, height: 1024)
-          let image = NSImage(size: size)
-          image.lockFocus()
-
-          let rect = NSRect(origin: .zero, size: size)
-          let bg = NSGradient(colors: [
-            NSColor(calibratedRed: 0.015, green: 0.055, blue: 0.065, alpha: 1),
-            NSColor(calibratedRed: 0.00, green: 0.28, blue: 0.29, alpha: 1)
-          ])!
-          bg.draw(in: rect, angle: -45)
-
-          let teal = NSColor(calibratedRed: 0.10, green: 0.90, blue: 0.84, alpha: 1)
-          teal.setStroke()
-          let scan = NSBezierPath()
-          scan.lineWidth = 34
-          scan.lineCapStyle = .round
-          let m: CGFloat = 175, l: CGFloat = 155
-          scan.move(to: NSPoint(x:m, y:1024-m-l)); scan.line(to:NSPoint(x:m,y:1024-m)); scan.line(to:NSPoint(x:m+l,y:1024-m))
-          scan.move(to: NSPoint(x:1024-m-l, y:1024-m)); scan.line(to:NSPoint(x:1024-m,y:1024-m)); scan.line(to:NSPoint(x:1024-m,y:1024-m-l))
-          scan.move(to: NSPoint(x:m, y:m+l)); scan.line(to:NSPoint(x:m,y:m)); scan.line(to:NSPoint(x:m+l,y:m))
-          scan.move(to: NSPoint(x:1024-m-l, y:m)); scan.line(to:NSPoint(x:1024-m,y:m)); scan.line(to:NSPoint(x:1024-m,y:m+l))
-          scan.stroke()
-
-          let docRect = NSRect(x: 320, y: 260, width: 384, height: 510)
-          NSColor.white.withAlphaComponent(0.96).setFill()
-          NSBezierPath(roundedRect: docRect, xRadius: 34, yRadius: 34).fill()
-
-          for i in 0..<5 {
-            let y = 650 - CGFloat(i) * 72
-            let line = NSBezierPath()
-            line.lineWidth = 24
-            line.lineCapStyle = .round
-            NSColor(calibratedWhite: 0.18, alpha: 0.75).setStroke()
-            line.move(to: NSPoint(x: 390, y: y))
-            line.line(to: NSPoint(x: i == 4 ? 575 : 635, y: y))
-            line.stroke()
-          }
-
-          let beam = NSBezierPath()
-          beam.lineWidth = 22
-          beam.lineCapStyle = .round
-          teal.setStroke()
-          beam.move(to: NSPoint(x: 255, y: 480))
-          beam.line(to: NSPoint(x: 770, y: 480))
-          beam.stroke()
-
-          image.unlockFocus()
-          guard let tiff = image.tiffRepresentation,
-                let rep = NSBitmapImageRep(data: tiff),
-                let png = rep.representation(using: .png, properties: [:]) else { exit(1) }
-          try png.write(to: URL(fileURLWithPath: "BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"))
-          SWIFT
-          swift /tmp/make_icon.swift
+          test -s BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          test -s BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
 
       - name: Generate Xcode project
         run: xcodegen generate --spec bachscan.yml
