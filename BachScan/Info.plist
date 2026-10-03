@@ -21,7 +21,11 @@
   <key>UIDeviceFamily</key><array><integer>1</integer></array>
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
-  <key>UILaunchScreen</key><dict/>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIImageName</key><string>BachScanLogo</string>
+    <key>UIImageRespectsSafeAreaInsets</key><true/>
+  </dict>
   <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
   <key>UIUserInterfaceStyle</key><string>Light</string>
