@@ -5,67 +5,49 @@ final class FirebaseSyncService {
     static let shared = FirebaseSyncService()
 
     struct Config: Codable {
-        var apiKey: String
-        var databaseURL: String
         var groupCode: String
         var displayName: String
     }
 
-    private struct AuthState: Codable {
-        var uid: String
-        var idToken: String
-        var refreshToken: String
-        var expiresAt: Date
-    }
-
     private let defaults = UserDefaults.standard
     private let session: URLSession
-    private let configKey = "hendi.firebase.config.v1"
-    private let authKey = "hendi.firebase.auth.v1"
+    private let configKey = "hendi.friend-sync.config.v2"
+    private let deviceKey = "hendi.friend-sync.device-id.v1"
+    private let baseURL = "https://mantledb.sh/v2"
 
     private init() {
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 12
-        c.timeoutIntervalForResource = 20
+        c.timeoutIntervalForRequest = 10
+        c.timeoutIntervalForResource = 16
         session = URLSession(configuration: c)
     }
 
     func configure(_ object: [String: Any]) throws -> [String: Any] {
-        let apiKey = (object["apiKey"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let databaseURL = (object["databaseURL"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let groupCode = (object["groupCode"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let displayName = (object["displayName"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let groupCode = (object["groupCode"] as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let displayName = (object["displayName"] as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard !apiKey.isEmpty, !databaseURL.isEmpty, !groupCode.isEmpty, !displayName.isEmpty else {
+        guard !displayName.isEmpty, !groupCode.isEmpty else {
             throw NSError(domain: "HenDiSocial", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Cần đủ API key, Database URL, mã nhóm và tên hiển thị."
+                NSLocalizedDescriptionKey: "Chỉ cần nhập Tên hiển thị và Mã nhóm."
             ])
         }
 
-        guard databaseURL.hasPrefix("https://") else {
+        guard groupCode.count >= 4 else {
             throw NSError(domain: "HenDiSocial", code: 2, userInfo: [
-                NSLocalizedDescriptionKey: "Database URL phải bắt đầu bằng https://"
+                NSLocalizedDescriptionKey: "Mã nhóm nên có ít nhất 4 ký tự."
             ])
         }
 
-        let config = Config(
-            apiKey: apiKey,
-            databaseURL: databaseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
-            groupCode: groupCode,
-            displayName: displayName
-        )
-        let data = try JSONEncoder().encode(config)
-        defaults.set(data, forKey: configKey)
-
-        // Đổi project/API key thì đăng nhập anonymous lại để tránh token project cũ.
-        defaults.removeObject(forKey: authKey)
+        let config = Config(groupCode: groupCode, displayName: displayName)
+        defaults.set(try JSONEncoder().encode(config), forKey: configKey)
 
         return status()
     }
 
     func clear() -> [String: Any] {
         defaults.removeObject(forKey: configKey)
-        defaults.removeObject(forKey: authKey)
         return status()
     }
 
@@ -75,21 +57,23 @@ final class FirebaseSyncService {
                 "configured": false,
                 "displayName": "",
                 "groupCode": "",
-                "signedIn": false
+                "signedIn": false,
+                "backend": "Hẹn Đi Sync"
             ]
         }
-        let auth = loadAuth()
+
         return [
             "configured": true,
             "displayName": config.displayName,
             "groupCode": config.groupCode,
-            "signedIn": auth != nil,
-            "uid": auth?.uid ?? ""
+            "signedIn": true,
+            "uid": deviceID(),
+            "backend": "Hẹn Đi Sync"
         ]
     }
 
     func pushPlan(_ plan: [String: Any]) async throws -> [String: Any] {
-        let (config, auth) = try await ready()
+        let config = try ready()
         guard let planID = plan["id"] as? String, !planID.isEmpty else {
             throw NSError(domain: "HenDiSocial", code: 3, userInfo: [
                 NSLocalizedDescriptionKey: "Plan thiếu id."
@@ -97,56 +81,130 @@ final class FirebaseSyncService {
         }
 
         var payload = plan
+        let now = ISO8601DateFormatter().string(from: Date())
         payload["sharedByName"] = config.displayName
-        payload["sharedByUID"] = auth.uid
-        payload["sharedUpdatedAt"] = ISO8601DateFormatter().string(from: Date())
+        payload["sharedByUID"] = deviceID()
+        payload["sharedUpdatedAt"] = now
+        payload["syncBackend"] = "HenDiSync"
 
-        let path = "groups/\(groupKey(config.groupCode))/plans/\(safeKey(planID))"
-        try await put(path: path, object: payload, config: config, auth: auth)
-        return ["uploaded": true, "planId": planID, "displayName": config.displayName]
+        let key = safeKey(planID)
+        try await writeEntry(path: "plans/\(key)", object: payload)
+
+        let indexPatch: [String: Any] = [
+            key: [
+                "planId": planID,
+                "updatedAt": now,
+                "sharedByName": config.displayName
+            ]
+        ]
+        try await mergeEntry(path: "index-plans", object: indexPatch)
+
+        return [
+            "uploaded": true,
+            "planId": planID,
+            "displayName": config.displayName
+        ]
     }
 
     func deletePlan(_ planID: String) async throws -> [String: Any] {
-        let (config, auth) = try await ready()
-        let path = "groups/\(groupKey(config.groupCode))/plans/\(safeKey(planID))"
-        try await delete(path: path, config: config, auth: auth)
+        _ = try ready()
+        let key = safeKey(planID)
+
+        try await deleteEntry(path: "plans/\(key)")
+        try await deleteEntry(path: "visits/\(key)")
+        try await mergeEntry(path: "index-plans", object: [key: NSNull()])
+
         return ["deleted": true, "planId": planID]
     }
 
     func markVisited(planID: String, title: String?) async throws -> [String: Any] {
-        let (config, auth) = try await ready()
+        let config = try ready()
         let record: [String: Any] = [
-            "uid": auth.uid,
+            "uid": deviceID(),
             "name": config.displayName,
             "visitedAt": ISO8601DateFormatter().string(from: Date()),
             "title": title ?? ""
         ]
-        let path = "groups/\(groupKey(config.groupCode))/visits/\(safeKey(planID))/\(safeKey(auth.uid))"
-        try await put(path: path, object: record, config: config, auth: auth)
-        return ["visited": true, "planId": planID, "name": config.displayName]
+
+        let path = "visits/\(safeKey(planID))"
+        try await mergeEntry(path: path, object: [safeKey(deviceID()): record])
+
+        return [
+            "visited": true,
+            "planId": planID,
+            "name": config.displayName
+        ]
     }
 
     func unmarkVisited(planID: String) async throws -> [String: Any] {
-        let (config, auth) = try await ready()
-        let path = "groups/\(groupKey(config.groupCode))/visits/\(safeKey(planID))/\(safeKey(auth.uid))"
-        try await delete(path: path, config: config, auth: auth)
+        _ = try ready()
+        let path = "visits/\(safeKey(planID))"
+        try await mergeEntry(path: path, object: [safeKey(deviceID()): NSNull()])
+
         return ["visited": false, "planId": planID]
     }
 
     func fetchSharedData() async throws -> [String: Any] {
-        let (config, auth) = try await ready()
-        let path = "groups/\(groupKey(config.groupCode))"
-        let object = try await get(path: path, config: config, auth: auth)
-        let group = object as? [String: Any] ?? [:]
+        let config = try ready()
+        let indexAny = try await readEntry(path: "index-plans")
+        let index = indexAny as? [String: Any] ?? [:]
 
-        let plansDict = group["plans"] as? [String: Any] ?? [:]
-        let visitsDict = group["visits"] as? [String: Any] ?? [:]
+        struct IndexItem {
+            let key: String
+            let planID: String
+            let updatedAt: Date
+        }
 
-        let plans: [[String: Any]] = plansDict.values.compactMap { $0 as? [String: Any] }
+        let iso = ISO8601DateFormatter()
+        let items: [IndexItem] = index.compactMap { key, value in
+            let obj = value as? [String: Any] ?? [:]
+            let planID = obj["planId"] as? String ?? key
+            let updated = (obj["updatedAt"] as? String).flatMap { iso.date(from: $0) } ?? .distantPast
+            return IndexItem(key: key, planID: planID, updatedAt: updated)
+        }
+        .sorted { $0.updatedAt > $1.updatedAt }
+        .prefix(40)
+        .map { $0 }
+
+        let pairs = await withTaskGroup(
+            of: (String, [String: Any]?, [[String: Any]])?.self
+        ) { group in
+            for item in items {
+                group.addTask {
+                    do {
+                        let planAny = try await self.readEntry(path: "plans/\(item.key)")
+                        guard let plan = planAny as? [String: Any] else { return nil }
+
+                        let visitsAny = try? await self.readEntry(path: "visits/\(item.key)")
+                        let visitsDict = visitsAny as? [String: Any] ?? [:]
+                        let visits = visitsDict.values.compactMap { $0 as? [String: Any] }
+
+                        return (item.planID, plan, visits)
+                    } catch {
+                        return nil
+                    }
+                }
+            }
+
+            var values: [(String, [String: Any]?, [[String: Any]])] = []
+            for await value in group {
+                if let value { values.append(value) }
+            }
+            return values
+        }
+
+        var plans: [[String: Any]] = []
         var visits: [String: [[String: Any]]] = [:]
-        for (planID, value) in visitsDict {
-            let byUser = value as? [String: Any] ?? [:]
-            visits[planID] = byUser.values.compactMap { $0 as? [String: Any] }
+
+        for (planID, plan, planVisits) in pairs {
+            if let plan { plans.append(plan) }
+            if !planVisits.isEmpty { visits[planID] = planVisits }
+        }
+
+        plans.sort {
+            let a = ($0["sharedUpdatedAt"] as? String).flatMap { iso.date(from: $0) } ?? .distantPast
+            let b = ($1["sharedUpdatedAt"] as? String).flatMap { iso.date(from: $0) } ?? .distantPast
+            return a > b
         }
 
         return [
@@ -154,7 +212,8 @@ final class FirebaseSyncService {
             "visits": visits,
             "displayName": config.displayName,
             "groupCode": config.groupCode,
-            "uid": auth.uid,
+            "uid": deviceID(),
+            "backend": "Hẹn Đi Sync",
             "fetchedAt": ISO8601DateFormatter().string(from: Date())
         ]
     }
@@ -164,167 +223,140 @@ final class FirebaseSyncService {
         return try? JSONDecoder().decode(Config.self, from: data)
     }
 
-    private func loadAuth() -> AuthState? {
-        guard let data = defaults.data(forKey: authKey) else { return nil }
-        return try? JSONDecoder().decode(AuthState.self, from: data)
-    }
-
-    private func saveAuth(_ auth: AuthState) {
-        if let data = try? JSONEncoder().encode(auth) {
-            defaults.set(data, forKey: authKey)
-        }
-    }
-
-    private func ready() async throws -> (Config, AuthState) {
+    private func ready() throws -> Config {
         guard let config = loadConfig() else {
             throw NSError(domain: "HenDiSocial", code: 4, userInfo: [
-                NSLocalizedDescriptionKey: "Chưa cấu hình Đồng bộ bạn bè."
+                NSLocalizedDescriptionKey: "Chưa tham gia nhóm Hẹn Đi."
             ])
         }
-
-        if let auth = loadAuth(), auth.expiresAt.timeIntervalSinceNow > 300 {
-            return (config, auth)
-        }
-
-        if let auth = loadAuth(), !auth.refreshToken.isEmpty {
-            do {
-                let refreshed = try await refreshAuth(auth.refreshToken, config: config)
-                saveAuth(refreshed)
-                return (config, refreshed)
-            } catch {
-                defaults.removeObject(forKey: authKey)
-            }
-        }
-
-        let auth = try await signInAnonymous(config: config)
-        saveAuth(auth)
-        return (config, auth)
+        return config
     }
 
-    private func signInAnonymous(config: Config) async throws -> AuthState {
-        guard let url = URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=\(config.apiKey)") else {
-            throw NSError(domain: "HenDiSocial", code: 5)
+    private func deviceID() -> String {
+        if let existing = defaults.string(forKey: deviceKey), !existing.isEmpty {
+            return existing
         }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["returnSecureToken": true])
-
-        let value = try await json(request)
-        guard let uid = value["localId"] as? String,
-              let idToken = value["idToken"] as? String,
-              let refreshToken = value["refreshToken"] as? String else {
-            throw NSError(domain: "HenDiSocial", code: 6, userInfo: [
-                NSLocalizedDescriptionKey: (value["error"] as? [String: Any])?["message"] as? String ?? "Không đăng nhập Firebase được."
-            ])
-        }
-
-        let seconds = Double(value["expiresIn"] as? String ?? "3600") ?? 3600
-        return AuthState(
-            uid: uid,
-            idToken: idToken,
-            refreshToken: refreshToken,
-            expiresAt: Date().addingTimeInterval(seconds)
-        )
-    }
-
-    private func refreshAuth(_ refreshToken: String, config: Config) async throws -> AuthState {
-        guard let url = URL(string: "https://securetoken.googleapis.com/v1/token?key=\(config.apiKey)") else {
-            throw NSError(domain: "HenDiSocial", code: 7)
-        }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let body = "grant_type=refresh_token&refresh_token=" + urlEncode(refreshToken)
-        request.httpBody = body.data(using: .utf8)
-
-        let value = try await json(request)
-        guard let uid = value["user_id"] as? String,
-              let idToken = value["id_token"] as? String,
-              let newRefresh = value["refresh_token"] as? String else {
-            throw NSError(domain: "HenDiSocial", code: 8, userInfo: [
-                NSLocalizedDescriptionKey: "Không làm mới phiên Firebase được."
-            ])
-        }
-
-        let seconds = Double(value["expires_in"] as? String ?? "3600") ?? 3600
-        return AuthState(
-            uid: uid,
-            idToken: idToken,
-            refreshToken: newRefresh,
-            expiresAt: Date().addingTimeInterval(seconds)
-        )
-    }
-
-    private func databaseRequest(
-        path: String,
-        method: String,
-        object: Any?,
-        config: Config,
-        auth: AuthState
-    ) throws -> URLRequest {
-        let escaped = path.split(separator: "/").map { String($0) }.joined(separator: "/")
-        guard let url = URL(string: "\(config.databaseURL)/\(escaped).json?auth=\(urlEncode(auth.idToken))") else {
-            throw NSError(domain: "HenDiSocial", code: 9)
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = method
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let object {
-            request.httpBody = try JSONSerialization.data(withJSONObject: object)
-        }
-        return request
-    }
-
-    private func put(path: String, object: Any, config: Config, auth: AuthState) async throws {
-        let request = try databaseRequest(path: path, method: "PUT", object: object, config: config, auth: auth)
-        _ = try await json(request)
-    }
-
-    private func delete(path: String, config: Config, auth: AuthState) async throws {
-        let request = try databaseRequest(path: path, method: "DELETE", object: nil, config: config, auth: auth)
-        _ = try await json(request)
-    }
-
-    private func get(path: String, config: Config, auth: AuthState) async throws -> Any {
-        let request = try databaseRequest(path: path, method: "GET", object: nil, config: config, auth: auth)
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw NSError(domain: "HenDiSocial", code: 10, userInfo: [
-                NSLocalizedDescriptionKey: "Không đọc được dữ liệu nhóm."
-            ])
-        }
-        if data == Data("null".utf8) { return [:] }
-        return try JSONSerialization.jsonObject(with: data)
-    }
-
-    private func json(_ request: URLRequest) async throws -> [String: Any] {
-        let (data, response) = try await session.data(for: request)
-        let value = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            let message = ((value["error"] as? [String: Any])?["message"] as? String)
-                ?? (value["error"] as? String)
-                ?? "Firebase trả lỗi."
-            throw NSError(domain: "HenDiSocial", code: 11, userInfo: [
-                NSLocalizedDescriptionKey: message
-            ])
-        }
+        let value = UUID().uuidString.lowercased()
+        defaults.set(value, forKey: deviceKey)
         return value
     }
 
-    private func groupKey(_ code: String) -> String {
-        let normalized = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let digest = SHA256.hash(data: Data(normalized.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+    private func namespace() throws -> String {
+        let config = try ready()
+        let normalized = config.groupCode
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+
+        let seed = "hendi-friends-v2|" + normalized
+        let digest = SHA256.hash(data: Data(seed.utf8))
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return "hendi-" + String(hex.prefix(32))
+    }
+
+    private func entryURL(path: String) throws -> URL {
+        let ns = try namespace()
+        let cleanPath = path
+            .split(separator: "/")
+            .map { safeKey(String($0)) }
+            .joined(separator: "/")
+
+        guard let url = URL(string: "\(baseURL)/\(ns)/\(cleanPath)") else {
+            throw NSError(domain: "HenDiSocial", code: 5, userInfo: [
+                NSLocalizedDescriptionKey: "Không tạo được đường dẫn đồng bộ."
+            ])
+        }
+        return url
+    }
+
+    private func writeEntry(path: String, object: Any) async throws {
+        let url = try entryURL(path: path)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: object)
+
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw NSError(domain: "HenDiSocial", code: 6, userInfo: [
+                NSLocalizedDescriptionKey: "Máy chủ đồng bộ đang bận. Hãy thử lại."
+            ])
+        }
+    }
+
+    private func mergeEntry(path: String, object: Any) async throws {
+        let url = try entryURL(path: path)
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: object)
+
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "HenDiSocial", code: 7)
+        }
+
+        if http.statusCode == 404 {
+            try await writeEntry(path: path, object: object)
+            return
+        }
+
+        guard (200..<300).contains(http.statusCode) else {
+            throw NSError(domain: "HenDiSocial", code: 8, userInfo: [
+                NSLocalizedDescriptionKey: "Chưa cập nhật được nhóm. Hãy thử lại."
+            ])
+        }
+    }
+
+    private func readEntry(path: String) async throws -> Any {
+        let url = try entryURL(path: path)
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw NSError(domain: "HenDiSocial", code: 9)
+        }
+
+        if http.statusCode == 404 { return [:] }
+
+        guard (200..<300).contains(http.statusCode) else {
+            throw NSError(domain: "HenDiSocial", code: 10, userInfo: [
+                NSLocalizedDescriptionKey: "Không đọc được Plan của nhóm."
+            ])
+        }
+
+        guard !data.isEmpty else { return [:] }
+        return (try? JSONSerialization.jsonObject(with: data)) ?? [:]
+    }
+
+    private func deleteEntry(path: String) async throws {
+        let url = try entryURL(path: path)
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { return }
+        if http.statusCode == 404 { return }
+        guard (200..<300).contains(http.statusCode) else {
+            throw NSError(domain: "HenDiSocial", code: 11, userInfo: [
+                NSLocalizedDescriptionKey: "Không xóa được dữ liệu nhóm."
+            ])
+        }
     }
 
     private func safeKey(_ value: String) -> String {
-        let bad = CharacterSet(charactersIn: ".#$[]/")
-        return value.components(separatedBy: bad).joined(separator: "_")
-    }
-
-    private func urlEncode(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value
+        let folded = value.folding(
+            options: [.diacriticInsensitive, .caseInsensitive],
+            locale: Locale(identifier: "vi_VN")
+        )
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let scalars = folded.unicodeScalars.map { scalar -> Character in
+            allowed.contains(scalar) ? Character(String(scalar)) : "-"
+        }
+        let result = String(scalars)
+            .replacingOccurrences(of: "--", with: "-")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return result.isEmpty ? "item" : String(result.prefix(96))
     }
 }
