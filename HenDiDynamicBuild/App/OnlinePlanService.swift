@@ -64,15 +64,30 @@ final class OnlinePlanService {
         let radiusKm = max(2.2, min(12.0, Double(maxTravelMinutes) * 0.22))
         let radiusMeters = Int(radiusKm * 1000)
 
+        let uniqueRoles = Array(Set(roles))
         var pools: [String: [Candidate]] = [:]
-        for role in Set(roles) {
-            pools[role] = try await searchOSM(
-                role: role,
-                mood: mood,
-                relation: relation,
-                origin: origin.coordinate,
-                radiusMeters: radiusMeters
-            )
+
+        await withTaskGroup(of: (String, [Candidate]).self) { group in
+            for role in uniqueRoles {
+                group.addTask {
+                    do {
+                        let values = try await self.searchOSM(
+                            role: role,
+                            mood: mood,
+                            relation: relation,
+                            origin: origin.coordinate,
+                            radiusMeters: radiusMeters
+                        )
+                        return (role, values)
+                    } catch {
+                        return (role, [])
+                    }
+                }
+            }
+
+            for await (role, values) in group {
+                pools[role] = values
+            }
         }
 
         let chosen = chooseRouteCandidates(
