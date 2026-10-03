@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>vi</string>
+  <key>CFBundleDisplayName</key><string>Bách Scan</string>
+  <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+  <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>BachScan</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>100</string>
+  <key>ITSAppUsesNonExemptEncryption</key><false/>
+  <key>LSRequiresIPhoneOS</key><true/>
+  <key>MinimumOSVersion</key><string>16.0</string>
+  <key>NSCameraUsageDescription</key><string>Bách Scan cần camera để quét giấy tờ.</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>Bách Scan cần truy cập ảnh để nhập giấy tờ cần scan.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key><string>Bách Scan cần quyền lưu ảnh scan vào thư viện khi bạn chọn lưu.</string>
+  <key>UIApplicationSupportsIndirectInputEvents</key><true/>
+  <key>UIDeviceFamily</key><array><integer>1</integer></array>
+  <key>UIFileSharingEnabled</key><true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>UILaunchScreen</key><dict/>
+  <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+  <key>UIUserInterfaceStyle</key><string>Light</string>
+</dict>
+</plist>
