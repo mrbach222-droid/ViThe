@@ -8,8 +8,8 @@
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
-    <key>CFBundleShortVersionString</key><string>1.0.42</string>
-    <key>CFBundleVersion</key><string>142</string>
+    <key>CFBundleShortVersionString</key><string>1.0.43</string>
+    <key>CFBundleVersion</key><string>143</string>
     <key>NSExtension</key><dict><key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string></dict>
 </dict>
 </plist>
