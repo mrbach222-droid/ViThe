@@ -81,6 +81,9 @@ final class OnlinePlanService {
         let returnToStart = options["returnToStart"] as? Bool ?? true
         let mood = options["mood"] as? String ?? "balanced"
         let relation = options["relation"] as? String ?? ""
+        let avoidPlaceIDs = Set((options["avoidPlaceIds"] as? [String] ?? []).filter { !$0.isEmpty })
+        let variationSeed = (options["variationSeed"] as? NSNumber)?.intValue
+            ?? Int(Date().timeIntervalSince1970 * 1000) & 0x7fffffff
         let targetAreas = (options["targetAreas"] as? [String] ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0 != "nearby" }
@@ -137,7 +140,9 @@ final class OnlinePlanService {
             origin: searchCenter,
             returnReference: origin.coordinate,
             returnToStart: returnToStart,
-            radiusKm: radiusKm
+            radiusKm: radiusKm,
+            avoidPlaceIDs: avoidPlaceIDs,
+            variationSeed: variationSeed
         )
 
         guard chosen.count >= 2 else {
@@ -1009,7 +1014,9 @@ final class OnlinePlanService {
         origin: CLLocationCoordinate2D,
         returnReference: CLLocationCoordinate2D,
         returnToStart: Bool,
-        radiusKm: Double
+        radiusKm: Double,
+        avoidPlaceIDs: Set<String>,
+        variationSeed: Int
     ) -> [Candidate] {
         struct Beam {
             var items: [Candidate]
@@ -1035,6 +1042,18 @@ final class OnlinePlanService {
 
                     var score = beam.score + stepKm
                     score -= candidate.metadataScore * 0.10
+
+                    // Tránh lặp lại những điểm vừa xuất hiện trong các Plan gần đây.
+                    // Chỉ là penalty chứ không hard-block, nên khi một khu vực ít lựa chọn
+                    // planner vẫn có thể tái dùng địa điểm tốt.
+                    if avoidPlaceIDs.contains(candidate.id) {
+                        score += candidate.localGuide ? 4.8 : 3.6
+                    }
+
+                    // Jitter nhỏ có seed: tạo đa dạng giữa các lần bấm nhưng không phá chất lượng.
+                    // Biên độ thấp hơn penalty chất lượng/local score nên không random vô nghĩa.
+                    let jitter = deterministicVariation(candidate.id, seed: variationSeed)
+                    score += (jitter - 0.5) * 1.15
 
                     // Phạt mạnh tuyến kéo dần ra xa nhà.
                     if let previous = beam.items.last {
@@ -1130,6 +1149,17 @@ final class OnlinePlanService {
             options: [.diacriticInsensitive, .caseInsensitive],
             locale: Locale(identifier: "vi_VN")
         ).lowercased()
+    }
+
+    private func deterministicVariation(_ value: String, seed: Int) -> Double {
+        var hash = UInt64(bitPattern: Int64(seed))
+        for byte in value.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+            hash ^= hash >> 29
+        }
+        // 0...1, ổn định trong một lần generate.
+        return Double(hash % 10_000) / 9_999.0
     }
 
     private func round1(_ value: Double) -> Double {
