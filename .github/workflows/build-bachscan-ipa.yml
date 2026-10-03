@@ -1,5 +1,9 @@
 name: Build unsigned Bach Scan IPA
 
+concurrency:
+  group: bachscan-v1-build
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
