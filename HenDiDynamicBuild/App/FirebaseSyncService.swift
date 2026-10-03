@@ -14,6 +14,8 @@ final class FirebaseSyncService {
     private let configKey = "hendi.friend-sync.config.v2"
     private let deviceKey = "hendi.friend-sync.device-id.v1"
     private let baseURL = "https://mantledb.sh/v2"
+    private let cacheLock = NSLock()
+    private var planCache: [String: (updatedAt: String, plan: [String: Any])] = [:]
 
     private init() {
         let c = URLSessionConfiguration.ephemeral
@@ -111,8 +113,11 @@ final class FirebaseSyncService {
         let key = safeKey(planID)
 
         try await deleteEntry(path: "plans/\(key)")
-        try await deleteEntry(path: "visits/\(key)")
         try await mergeEntry(path: "index-plans", object: [key: NSNull()])
+        try await mergeEntry(path: "visits-all", object: [key: NSNull()])
+        cacheLock.lock()
+        planCache.removeValue(forKey: key)
+        cacheLock.unlock()
 
         return ["deleted": true, "planId": planID]
     }
@@ -126,8 +131,11 @@ final class FirebaseSyncService {
             "title": title ?? ""
         ]
 
-        let path = "visits/\(safeKey(planID))"
-        try await mergeEntry(path: path, object: [safeKey(deviceID()): record])
+        let planKey = safeKey(planID)
+        try await mergeEntry(
+            path: "visits-all",
+            object: [planKey: [safeKey(deviceID()): record]]
+        )
 
         return [
             "visited": true,
@@ -138,8 +146,11 @@ final class FirebaseSyncService {
 
     func unmarkVisited(planID: String) async throws -> [String: Any] {
         _ = try ready()
-        let path = "visits/\(safeKey(planID))"
-        try await mergeEntry(path: path, object: [safeKey(deviceID()): NSNull()])
+        let planKey = safeKey(planID)
+        try await mergeEntry(
+            path: "visits-all",
+            object: [planKey: [safeKey(deviceID()): NSNull()]]
+        )
 
         return ["visited": false, "planId": planID]
     }
@@ -148,10 +159,13 @@ final class FirebaseSyncService {
         let config = try ready()
         let indexAny = try await readEntry(path: "index-plans")
         let index = indexAny as? [String: Any] ?? [:]
+        let allVisitsAny = try await readEntry(path: "visits-all")
+        let allVisits = allVisitsAny as? [String: Any] ?? [:]
 
         struct IndexItem {
             let key: String
             let planID: String
+            let updatedAtString: String
             let updatedAt: Date
         }
 
@@ -159,46 +173,74 @@ final class FirebaseSyncService {
         let items: [IndexItem] = index.compactMap { key, value in
             let obj = value as? [String: Any] ?? [:]
             let planID = obj["planId"] as? String ?? key
-            let updated = (obj["updatedAt"] as? String).flatMap { iso.date(from: $0) } ?? .distantPast
-            return IndexItem(key: key, planID: planID, updatedAt: updated)
+            let updatedString = obj["updatedAt"] as? String ?? ""
+            let updated = iso.date(from: updatedString) ?? .distantPast
+            return IndexItem(
+                key: key,
+                planID: planID,
+                updatedAtString: updatedString,
+                updatedAt: updated
+            )
         }
         .sorted { $0.updatedAt > $1.updatedAt }
         .prefix(40)
         .map { $0 }
 
-        let pairs = await withTaskGroup(
-            of: (String, [String: Any]?, [[String: Any]])?.self
-        ) { group in
-            for item in items {
+        let validKeys = Set(items.map(\.key))
+        cacheLock.lock()
+        planCache = planCache.filter { validKeys.contains($0.key) }
+        cacheLock.unlock()
+
+        var toFetch: [IndexItem] = []
+        for item in items {
+            cacheLock.lock()
+            let cached = planCache[item.key]
+            cacheLock.unlock()
+            if cached?.updatedAt != item.updatedAtString {
+                toFetch.append(item)
+            }
+        }
+
+        let fetched = await withTaskGroup(of: (String, String, [String: Any])?.self) { group in
+            for item in toFetch {
                 group.addTask {
                     do {
-                        let planAny = try await self.readEntry(path: "plans/\(item.key)")
-                        guard let plan = planAny as? [String: Any] else { return nil }
-
-                        let visitsAny = try? await self.readEntry(path: "visits/\(item.key)")
-                        let visitsDict = visitsAny as? [String: Any] ?? [:]
-                        let visits = visitsDict.values.compactMap { $0 as? [String: Any] }
-
-                        return (item.planID, plan, visits)
+                        let value = try await self.readEntry(path: "plans/\(item.key)")
+                        guard let plan = value as? [String: Any] else { return nil }
+                        return (item.key, item.updatedAtString, plan)
                     } catch {
                         return nil
                     }
                 }
             }
 
-            var values: [(String, [String: Any]?, [[String: Any]])] = []
+            var values: [(String, String, [String: Any])] = []
             for await value in group {
                 if let value { values.append(value) }
             }
             return values
         }
 
+        if !fetched.isEmpty {
+            cacheLock.lock()
+            for (key, updatedAt, plan) in fetched {
+                planCache[key] = (updatedAt, plan)
+            }
+            cacheLock.unlock()
+        }
+
         var plans: [[String: Any]] = []
         var visits: [String: [[String: Any]]] = [:]
 
-        for (planID, plan, planVisits) in pairs {
+        for item in items {
+            cacheLock.lock()
+            let plan = planCache[item.key]?.plan
+            cacheLock.unlock()
             if let plan { plans.append(plan) }
-            if !planVisits.isEmpty { visits[planID] = planVisits }
+
+            let byUser = allVisits[item.key] as? [String: Any] ?? [:]
+            let records = byUser.values.compactMap { $0 as? [String: Any] }
+            if !records.isEmpty { visits[item.planID] = records }
         }
 
         plans.sort {
