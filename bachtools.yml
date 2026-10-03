@@ -1,0 +1,28 @@
+name: BachTools
+options:
+  bundleIdPrefix: vn.ngocbach
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+
+targets:
+  BachTools:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: BachTools
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.bachtools.personal
+        PRODUCT_NAME: BachTools
+        INFOPLIST_FILE: BachTools/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    scheme:
+      gatherCoverageData: false
