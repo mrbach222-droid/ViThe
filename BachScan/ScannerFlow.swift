@@ -248,7 +248,7 @@ struct CropPageView: View {
                             .frame(width: frame.width, height: frame.height)
                             .position(x: frame.midX, y: frame.midY)
 
-                        QuadOverlay(quad: $quad, imageFrame: frame)
+                        QuadOverlay(quad: $quad, image: image, imageFrame: frame)
                     }
                 }
 
@@ -360,7 +360,11 @@ struct CropPageView: View {
 
 struct QuadOverlay: View {
     @Binding var quad: NormalizedQuad
+    let image: UIImage
     let imageFrame: CGRect
+
+    @State private var magnifierPoint: CGPoint?
+    @State private var magnifierLocation: CGPoint?
 
     var body: some View {
         ZStack {
@@ -386,19 +390,36 @@ struct QuadOverlay: View {
             handle(point: quad.topRight) { quad.topRight = normalized($0) }
             handle(point: quad.bottomRight) { quad.bottomRight = normalized($0) }
             handle(point: quad.bottomLeft) { quad.bottomLeft = normalized($0) }
+
+            if let magnifierPoint, let magnifierLocation {
+                MagnifierBubble(image: image, normalizedPoint: magnifierPoint)
+                    .position(magnifierBubblePosition(for: magnifierLocation))
+                    .allowsHitTesting(false)
+                    .transition(.scale.combined(with: .opacity))
+                    .zIndex(20)
+            }
         }
+        .animation(.easeOut(duration: 0.12), value: magnifierPoint != nil)
     }
 
     private func handle(point: CGPoint, update: @escaping (CGPoint) -> Void) -> some View {
         Circle()
             .fill(.white)
             .overlay(Circle().stroke(Color.teal, lineWidth: 3))
-            .frame(width: 24, height: 24)
+            .frame(width: 26, height: 26)
             .position(display(point))
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        update(value.location)
+                        let p = clampedDisplay(value.location)
+                        let n = normalized(p)
+                        update(p)
+                        magnifierPoint = n
+                        magnifierLocation = p
+                    }
+                    .onEnded { _ in
+                        magnifierPoint = nil
+                        magnifierLocation = nil
                     }
             )
     }
@@ -410,11 +431,85 @@ struct QuadOverlay: View {
         )
     }
 
+    private func clampedDisplay(_ p: CGPoint) -> CGPoint {
+        CGPoint(
+            x: min(imageFrame.maxX, max(imageFrame.minX, p.x)),
+            y: min(imageFrame.maxY, max(imageFrame.minY, p.y))
+        )
+    }
+
     private func normalized(_ p: CGPoint) -> CGPoint {
         CGPoint(
             x: min(1, max(0, (p.x - imageFrame.minX) / max(imageFrame.width, 1))),
             y: min(1, max(0, (p.y - imageFrame.minY) / max(imageFrame.height, 1)))
         )
+    }
+
+    private func magnifierBubblePosition(for point: CGPoint) -> CGPoint {
+        let radius: CGFloat = 60
+        let x = min(imageFrame.maxX - radius, max(imageFrame.minX + radius, point.x))
+        let above = point.y - 105
+        let y: CGFloat
+        if above - radius > imageFrame.minY {
+            y = above
+        } else {
+            y = min(imageFrame.maxY - radius, point.y + 105)
+        }
+        return CGPoint(x: x, y: y)
+    }
+}
+
+struct MagnifierBubble: View {
+    let image: UIImage
+    let normalizedPoint: CGPoint
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(.white)
+
+            if let crop = cropImage() {
+                Image(uiImage: crop)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 112, height: 112)
+                    .clipShape(Circle())
+            }
+
+            Circle()
+                .stroke(Color.white, lineWidth: 5)
+
+            Circle()
+                .stroke(Color.teal, lineWidth: 3)
+
+            Rectangle()
+                .fill(Color.teal)
+                .frame(width: 24, height: 1.5)
+
+            Rectangle()
+                .fill(Color.teal)
+                .frame(width: 1.5, height: 24)
+        }
+        .frame(width: 118, height: 118)
+        .shadow(color: .black.opacity(0.34), radius: 12, x: 0, y: 5)
+    }
+
+    private func cropImage() -> UIImage? {
+        let source = image.normalizedUp()
+        guard let cg = source.cgImage else { return nil }
+
+        let width = CGFloat(cg.width)
+        let height = CGFloat(cg.height)
+        let cropSide = max(90, min(width, height) * 0.16)
+
+        var x = normalizedPoint.x * width - cropSide / 2
+        var y = normalizedPoint.y * height - cropSide / 2
+        x = min(max(0, x), max(0, width - cropSide))
+        y = min(max(0, y), max(0, height - cropSide))
+
+        let rect = CGRect(x: x, y: y, width: cropSide, height: cropSide).integral
+        guard let cut = cg.cropping(to: rect) else { return nil }
+        return UIImage(cgImage: cut, scale: 1, orientation: .up)
     }
 }
 
@@ -464,8 +559,10 @@ struct ScanEditorView: View {
 
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button {
-                            exportPDF()
+                        Menu {
+                            Button("Nhẹ · gửi Zalo/Mail") { exportPDF(.light) }
+                            Button("Chuẩn · khuyên dùng") { exportPDF(.standard) }
+                            Button("Rõ nét · file lớn hơn") { exportPDF(.sharp) }
                         } label: {
                             Label("Xuất PDF", systemImage: "doc.fill")
                         }
@@ -601,7 +698,11 @@ struct ScanEditorView: View {
             .disabled(pages.count <= 1)
 
             Menu {
-                Button("PDF") { exportPDF() }
+                Menu("PDF") {
+                    Button("Nhẹ") { exportPDF(.light) }
+                    Button("Chuẩn") { exportPDF(.standard) }
+                    Button("Rõ nét") { exportPDF(.sharp) }
+                }
                 Button("JPG") { exportJPG() }
             } label: {
                 Label("Hoàn tất", systemImage: "checkmark")
@@ -641,11 +742,11 @@ struct ScanEditorView: View {
         selected = min(selected, pages.count - 1)
     }
 
-    private func exportPDF() {
+    private func exportPDF(_ quality: PDFExportQuality = .standard) {
         exporting = true
         let images = pages.map(rendered)
         DispatchQueue.global(qos: .userInitiated).async {
-            let url = try? FileMaker.pdf(from: images, name: "BachScan")
+            let url = try? FileMaker.pdf(from: images, name: "BachScan", quality: quality)
             DispatchQueue.main.async {
                 exporting = false
                 if let url {
