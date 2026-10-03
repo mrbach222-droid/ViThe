@@ -62,9 +62,17 @@ final class OnlinePlanService {
         let returnToStart = options["returnToStart"] as? Bool ?? true
         let mood = options["mood"] as? String ?? "balanced"
         let relation = options["relation"] as? String ?? ""
+        let targetAreas = (options["targetAreas"] as? [String] ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "nearby" }
 
-        // Bán kính tìm kiếm cố tình chặt để tránh kéo người dùng từ Hà Đông lên trung tâm.
-        let radiusKm = max(2.2, min(12.0, Double(maxTravelMinutes) * 0.22))
+        let searchRegion = await resolveSearchRegion(
+            origin: origin.coordinate,
+            targetAreas: targetAreas,
+            maxTravelMinutes: maxTravelMinutes
+        )
+        let searchCenter = searchRegion.center
+        let radiusKm = searchRegion.radiusKm
         let radiusMeters = Int(radiusKm * 1000)
 
         let uniqueRoles = Array(Set(roles))
@@ -78,7 +86,7 @@ final class OnlinePlanService {
                             role: role,
                             mood: mood,
                             relation: relation,
-                            origin: origin.coordinate,
+                            origin: searchCenter,
                             radiusMeters: radiusMeters
                         )
                         return (role, values)
@@ -96,7 +104,8 @@ final class OnlinePlanService {
         let chosen = chooseRouteCandidates(
             roles: roles,
             pools: pools,
-            origin: origin.coordinate,
+            origin: searchCenter,
+            returnReference: origin.coordinate,
             returnToStart: returnToStart,
             radiusKm: radiusKm
         )
@@ -121,7 +130,7 @@ final class OnlinePlanService {
         let originDistance = firstLeg?.distanceKm
             ?? distanceKm(origin.coordinate, chosen[0].coordinate)
 
-        if originMinutes > maxTravelMinutes + 8 {
+        if targetAreas.isEmpty && originMinutes > maxTravelMinutes + 8 {
             throw NSError(
                 domain: "HenDiOnlinePlan",
                 code: 2,
@@ -197,8 +206,76 @@ final class OnlinePlanService {
             "totalDrivingMinutes": totalDriving,
             "totalDistanceKm": round1(totalDistance),
             "source": "OpenStreetMap",
-            "routingSource": "MapKit"
+            "routingSource": "MapKit",
+            "targetAreas": targetAreas,
+            "targetAreaDescription": searchRegion.label,
+            "searchCenter": [
+                "lat": searchCenter.latitude,
+                "lon": searchCenter.longitude
+            ]
         ]
+    }
+
+    private func resolveSearchRegion(
+        origin: CLLocationCoordinate2D,
+        targetAreas: [String],
+        maxTravelMinutes: Int
+    ) async -> (center: CLLocationCoordinate2D, radiusKm: Double, label: String) {
+        guard !targetAreas.isEmpty else {
+            return (
+                origin,
+                max(2.2, min(12.0, Double(maxTravelMinutes) * 0.22)),
+                "Gần tôi"
+            )
+        }
+
+        var coordinates: [(String, CLLocationCoordinate2D)] = []
+        for area in targetAreas.prefix(2) {
+            if let coordinate = await geocodeArea(area) {
+                coordinates.append((area, coordinate))
+            }
+        }
+
+        guard !coordinates.isEmpty else {
+            return (
+                origin,
+                max(2.2, min(12.0, Double(maxTravelMinutes) * 0.22)),
+                "Gần tôi"
+            )
+        }
+
+        if coordinates.count == 1 {
+            return (
+                coordinates[0].1,
+                max(2.8, min(5.2, Double(maxTravelMinutes) * 0.19)),
+                coordinates[0].0
+            )
+        }
+
+        let center = CLLocationCoordinate2D(
+            latitude: coordinates.map { $0.1.latitude }.reduce(0, +) / Double(coordinates.count),
+            longitude: coordinates.map { $0.1.longitude }.reduce(0, +) / Double(coordinates.count)
+        )
+        let spread = coordinates
+            .map { distanceKm(center, $0.1) }
+            .max() ?? 0
+
+        return (
+            center,
+            max(3.2, min(7.5, spread + 2.8)),
+            coordinates.map { $0.0 }.joined(separator: " + ")
+        )
+    }
+
+    private func geocodeArea(_ area: String) async -> CLLocationCoordinate2D? {
+        let geocoder = CLGeocoder()
+        let query = "\(area), Hà Nội, Việt Nam"
+        do {
+            let placemarks = try await geocoder.geocodeAddressString(query)
+            return placemarks.first?.location?.coordinate
+        } catch {
+            return nil
+        }
     }
 
     // MARK: - OpenStreetMap / Overpass
@@ -654,6 +731,7 @@ final class OnlinePlanService {
         roles: [String],
         pools: [String: [Candidate]],
         origin: CLLocationCoordinate2D,
+        returnReference: CLLocationCoordinate2D,
         returnToStart: Bool,
         radiusKm: Double
     ) -> [Candidate] {
@@ -698,10 +776,10 @@ final class OnlinePlanService {
 
             beams = next.sorted { a, b in
                 let aReturn = returnToStart
-                    ? distanceKm(a.items.last?.coordinate ?? origin, origin)
+                    ? distanceKm(a.items.last?.coordinate ?? origin, returnReference)
                     : 0
                 let bReturn = returnToStart
-                    ? distanceKm(b.items.last?.coordinate ?? origin, origin)
+                    ? distanceKm(b.items.last?.coordinate ?? origin, returnReference)
                     : 0
                 return a.score + aReturn * 0.65 < b.score + bReturn * 0.65
             }
@@ -715,10 +793,10 @@ final class OnlinePlanService {
 
         return beams.min { a, b in
             let aReturn = returnToStart
-                ? distanceKm(a.items.last?.coordinate ?? origin, origin)
+                ? distanceKm(a.items.last?.coordinate ?? origin, returnReference)
                 : 0
             let bReturn = returnToStart
-                ? distanceKm(b.items.last?.coordinate ?? origin, origin)
+                ? distanceKm(b.items.last?.coordinate ?? origin, returnReference)
                 : 0
             return a.score + aReturn * 0.85 < b.score + bReturn * 0.85
         }?.items ?? []
