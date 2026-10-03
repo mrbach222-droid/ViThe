@@ -17,6 +17,20 @@ final class OnlinePlanService {
         let metadataScore: Double
         let lastUpdated: Date?
         let hasLiveSignals: Bool
+        let source: String
+        let localGuide: Bool
+        let localNote: String?
+        let mustTry: String?
+    }
+
+    private struct LocalGem {
+        let name: String
+        let address: String
+        let area: String
+        let roles: [String]
+        let note: String
+        let mustTry: String
+        let score: Double
     }
 
     private struct Leg {
@@ -86,17 +100,28 @@ final class OnlinePlanService {
         await withTaskGroup(of: (String, [Candidate]).self) { group in
             for role in uniqueRoles {
                 group.addTask {
+                    let local = await self.localGuideCandidates(
+                        role: role,
+                        origin: searchCenter,
+                        radiusMeters: radiusMeters
+                    )
+
+                    if mood == "local", local.count >= 2 {
+                        return (role, local)
+                    }
+
                     do {
-                        let values = try await self.searchOSM(
+                        let online = try await self.searchOSM(
                             role: role,
                             mood: mood,
                             relation: relation,
                             origin: searchCenter,
                             radiusMeters: radiusMeters
                         )
-                        return (role, values)
+                        let merged = self.mergeCandidates(local + online)
+                        return (role, merged)
                     } catch {
-                        return (role, [])
+                        return (role, local)
                     }
                 }
             }
@@ -188,7 +213,10 @@ final class OnlinePlanService {
                 "lon": candidate.coordinate.longitude,
                 "phone": candidate.phone ?? "",
                 "url": candidate.url ?? "",
-                "source": "OpenStreetMap"
+                "source": candidate.source,
+                "localGuide": candidate.localGuide,
+                "localNote": candidate.localNote ?? "",
+                "mustTry": candidate.mustTry ?? ""
             ]
         }
 
@@ -534,7 +562,11 @@ final class OnlinePlanService {
                     url: website,
                     metadataScore: quality,
                     lastUpdated: updated,
-                    hasLiveSignals: hasLiveSignals
+                    hasLiveSignals: hasLiveSignals,
+                    source: "OpenStreetMap",
+                    localGuide: false,
+                    localNote: nil,
+                    mustTry: nil
                 )
             )
         }
@@ -556,6 +588,213 @@ final class OnlinePlanService {
         }
 
         return unique
+    }
+
+    private var haDongLocalGems: [LocalGem] {
+        [
+            LocalGem(
+                name: "Bánh Mì U Xuân",
+                address: "Bà Triệu, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food", "snack", "night"],
+                note: "Một địa chỉ bánh mì local lâu năm, hợp ghé buổi chiều tối khi muốn ăn nhanh đúng chất khu Hà Đông.",
+                mustTry: "Bánh mì nóng tại quán",
+                score: 12
+            ),
+            LocalGem(
+                name: "Sữa Chua Đùi Gà",
+                address: "106 Bế Văn Đàn, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["snack"],
+                note: "Điểm ăn vặt quen thuộc ở trục Bế Văn Đàn, hợp làm chặng nhẹ giữa buổi.",
+                mustTry: "Sữa chua + quẩy đùi gà",
+                score: 12
+            ),
+            LocalGem(
+                name: "Xôi Trung Béo",
+                address: "168 Quang Trung, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food", "snack", "night"],
+                note: "Quán xôi tối quen thuộc của Hà Đông, hợp chặng ăn no hoặc kết buổi khuya.",
+                mustTry: "Xôi sườn cay / xôi thập cẩm",
+                score: 12
+            ),
+            LocalGem(
+                name: "Tú Anh - Bánh Xèo & Nem Lụi",
+                address: "91 Bế Văn Đàn, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food", "snack"],
+                note: "Quán nhỏ được người quanh khu Bế Văn Đàn biết tới, hợp ăn vặt hoặc ăn tối nhẹ.",
+                mustTry: "Bánh xèo + nem lụi",
+                score: 10
+            ),
+            LocalGem(
+                name: "Chân Gà Rút Xương July",
+                address: "95 Bế Văn Đàn, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["snack", "night"],
+                note: "Địa chỉ ăn vặt buổi tối, hợp đi nhóm hoặc ngồi lai rai.",
+                mustTry: "Chân gà rút xương trộn / ngâm sả ớt",
+                score: 9
+            ),
+            LocalGem(
+                name: "Nem Nướng Mỗ Lao",
+                address: "54 Ngõ 140 Trần Phú, Hà Đông, Hà Nội",
+                area: "Mỗ Lao",
+                roles: ["food", "snack"],
+                note: "Một điểm ăn vặt quen thuộc khu Mỗ Lao, dễ ghép với cafe hoặc đi dạo quanh Văn Quán.",
+                mustTry: "Nem nướng",
+                score: 10
+            ),
+            LocalGem(
+                name: "Bánh Giò Nóng",
+                address: "1 Ao Sen, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["snack", "food"],
+                note: "Chặng ăn nhẹ kiểu phố sinh viên Ao Sen, hợp buổi chiều tối.",
+                mustTry: "Bánh giò nóng",
+                score: 8.5
+            ),
+            LocalGem(
+                name: "Xôi Xéo Gà Nấm - Chi Đoàn",
+                address: "161 Tô Hiệu, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food"],
+                note: "Điểm xôi trên trục Tô Hiệu, phù hợp bữa sáng hoặc bữa nhanh.",
+                mustTry: "Xôi xéo gà nấm",
+                score: 9.5
+            ),
+            LocalGem(
+                name: "Xôi Chan - Bánh Mỳ Ngon",
+                address: "NO09 LK04, ngõ giữa 133 và 135 Tô Hiệu, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food"],
+                note: "Quán xôi/bánh mì được nhắc nhiều tại Hà Đông, hợp bữa sáng hoặc ăn nhanh.",
+                mustTry: "Xôi thịt kho / bánh mì",
+                score: 9
+            ),
+            LocalGem(
+                name: "Cột Điện Quán",
+                address: "128 Quang Trung, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food", "snack"],
+                note: "Điểm ăn nhanh trên Quang Trung, hợp làm chặng lót dạ trong tuyến local.",
+                mustTry: "Bánh mì chảo",
+                score: 8.5
+            ),
+            LocalGem(
+                name: "Chè Hà",
+                address: "15 Mộ Lao, Hà Đông, Hà Nội",
+                area: "Mộ Lao",
+                roles: ["snack"],
+                note: "Điểm tráng miệng gần Mộ Lao, hợp làm chặng cuối nhẹ nhàng.",
+                mustTry: "Chè / đồ tráng miệng",
+                score: 8
+            ),
+            LocalGem(
+                name: "Bún Chả Sơn Xuyến",
+                address: "195 Quang Trung, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food"],
+                note: "Một lựa chọn món Hà Nội trên trục Quang Trung, hợp bữa trưa hoặc tối.",
+                mustTry: "Bún chả",
+                score: 8.5
+            ),
+            LocalGem(
+                name: "Phở Hùng Gù",
+                address: "Ngõ 195 Quang Trung, Hà Đông, Hà Nội",
+                area: "Hà Đông",
+                roles: ["food"],
+                note: "Quán phở trong cụm Quang Trung, phù hợp chặng ăn sáng hoặc ăn no.",
+                mustTry: "Phở bò",
+                score: 8
+            )
+        ]
+    }
+
+    private func localGuideCandidates(
+        role: String,
+        origin: CLLocationCoordinate2D,
+        radiusMeters: Int
+    ) async -> [Candidate] {
+        let gems = haDongLocalGems.filter { $0.roles.contains(role) }
+        if gems.isEmpty { return [] }
+
+        return await withTaskGroup(of: Candidate?.self) { group in
+            for gem in gems {
+                group.addTask {
+                    guard let coordinate = await self.geocodeLocalGem(gem) else { return nil }
+                    let meters = self.distanceKm(origin, coordinate) * 1000
+                    guard meters <= Double(radiusMeters) * 1.35 else { return nil }
+
+                    return Candidate(
+                        id: "local-" + self.slug(gem.name),
+                        name: gem.name,
+                        address: gem.address,
+                        area: gem.area,
+                        role: role,
+                        coordinate: coordinate,
+                        phone: nil,
+                        url: nil,
+                        metadataScore: gem.score,
+                        lastUpdated: Date(),
+                        hasLiveSignals: true,
+                        source: "Hẹn Đi Local Guide",
+                        localGuide: true,
+                        localNote: gem.note,
+                        mustTry: gem.mustTry
+                    )
+                }
+            }
+
+            var values: [Candidate] = []
+            for await value in group {
+                if let value { values.append(value) }
+            }
+            return values.sorted { $0.metadataScore > $1.metadataScore }
+        }
+    }
+
+    private func geocodeLocalGem(_ gem: LocalGem) async -> CLLocationCoordinate2D? {
+        let cacheKey = "gem|" + folded(gem.name + "|" + gem.address)
+        if let cached = cacheQueue.sync(execute: { () -> CLLocationCoordinate2D? in
+            guard let item = areaCache[cacheKey],
+                  Date().timeIntervalSince(item.date) <= areaCacheTTL else { return nil }
+            return item.coordinate
+        }) {
+            return cached
+        }
+
+        let geocoder = CLGeocoder()
+        do {
+            let placemarks = try await geocoder.geocodeAddressString(gem.name + ", " + gem.address)
+            guard let coordinate = placemarks.first?.location?.coordinate else {
+                let fallback = try await geocoder.geocodeAddressString(gem.address)
+                guard let c = fallback.first?.location?.coordinate else { return nil }
+                cacheQueue.sync { areaCache[cacheKey] = (Date(), c) }
+                return c
+            }
+            cacheQueue.sync { areaCache[cacheKey] = (Date(), coordinate) }
+            return coordinate
+        } catch {
+            return nil
+        }
+    }
+
+    private func mergeCandidates(_ candidates: [Candidate]) -> [Candidate] {
+        var result: [Candidate] = []
+        for candidate in candidates.sorted(by: { $0.metadataScore > $1.metadataScore }) {
+            if !result.contains(where: { nearSamePlace($0, candidate) }) {
+                result.append(candidate)
+            }
+        }
+        return result
+    }
+
+    private func slug(_ value: String) -> String {
+        folded(value)
+            .replacingOccurrences(of: " ", with: "-")
+            .replacingOccurrences(of: "/", with: "-")
     }
 
     private func shouldBlock(
