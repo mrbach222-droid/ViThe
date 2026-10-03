@@ -10,10 +10,105 @@ import UniformTypeIdentifiers
 
 @main
 struct BachScanApp: App {
+    @State private var showSplash = true
+
     var body: some Scene {
         WindowGroup {
-            HomeView()
-                .preferredColorScheme(.light)
+            ZStack {
+                HomeView()
+                    .preferredColorScheme(.light)
+
+                if showSplash {
+                    BachScanSplashView()
+                        .transition(.opacity)
+                        .zIndex(100)
+                }
+            }
+            .task {
+                try? await Task.sleep(nanoseconds: 1_650_000_000)
+                withAnimation(.easeOut(duration: 0.38)) {
+                    showSplash = false
+                }
+            }
+        }
+    }
+}
+
+struct BachScanSplashView: View {
+    @State private var appeared = false
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color.white,
+                    Color(red: 0.95, green: 0.99, blue: 0.99),
+                    Color.white
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            Circle()
+                .fill(Color.teal.opacity(0.08))
+                .frame(width: 430, height: 430)
+                .blur(radius: 2)
+                .offset(y: -135)
+
+            VStack(spacing: 22) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 42, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.black, Color(red: 0.02, green: 0.18, blue: 0.19)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 176, height: 176)
+                        .shadow(color: Color.teal.opacity(0.35), radius: 24, y: 10)
+
+                    RoundedRectangle(cornerRadius: 42, style: .continuous)
+                        .stroke(Color.teal.opacity(0.8), lineWidth: 2)
+                        .frame(width: 176, height: 176)
+
+                    Image(systemName: "doc.viewfinder.fill")
+                        .font(.system(size: 76, weight: .medium))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.white, .teal],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                }
+                .scaleEffect(appeared ? 1 : 0.88)
+                .opacity(appeared ? 1 : 0)
+
+                VStack(spacing: 9) {
+                    HStack(spacing: 0) {
+                        Text("Bách ")
+                            .foregroundStyle(Color.primary)
+                        Text("Scan")
+                            .foregroundStyle(Color.teal)
+                    }
+                    .font(.system(size: 38, weight: .bold, design: .rounded))
+
+                    Text("Scan ảnh sang PDF và giải nén PDF sang Ảnh")
+                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                }
+                .offset(y: appeared ? 0 : 12)
+                .opacity(appeared ? 1 : 0)
+            }
+        }
+        .onAppear {
+            withAnimation(.spring(response: 0.65, dampingFraction: 0.82)) {
+                appeared = true
+            }
         }
     }
 }
