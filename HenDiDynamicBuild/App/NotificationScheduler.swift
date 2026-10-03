@@ -28,7 +28,23 @@ final class NotificationScheduler {
             self.center.getPendingNotificationRequests { requests in
                 let count = requests.filter { $0.identifier.hasPrefix("hendi.") }.count
                 DispatchQueue.main.async {
-                    completion(["granted": settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional, "scheduled": count])
+                    let granted = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+                    let auth: String
+                    switch settings.authorizationStatus {
+                    case .authorized: auth = "authorized"
+                    case .provisional: auth = "provisional"
+                    case .denied: auth = "denied"
+                    case .notDetermined: auth = "notDetermined"
+                    case .ephemeral: auth = "ephemeral"
+                    @unknown default: auth = "unknown"
+                    }
+                    completion([
+                        "granted": granted,
+                        "scheduled": count,
+                        "notificationsGranted": granted,
+                        "pendingNotifications": count,
+                        "notificationAuthorization": auth
+                    ])
                 }
             }
         }
@@ -68,11 +84,11 @@ final class NotificationScheduler {
                         .filter { $0 > 0 } ?? [120,30]
 
                     if (a["reminderEnabled"] as? Bool) != false {
-                        for m in mins {
+                        var validReminderCount = 0
+
+                        func appendReminder(minutes m: Int, fallback: Bool = false) {
                             let fire = start.addingTimeInterval(TimeInterval(-m * 60))
-                            // Không schedule reminder đã trôi qua. Nhờ vậy lịch trong ngày
-                            // sẽ không thể phát nhầm reminder 24h.
-                            guard fire > now else { continue }
+                            guard fire > now else { return }
 
                             let content = UNMutableNotificationContent()
                             content.title = "Hẹn Đi ❤️"
@@ -85,7 +101,9 @@ final class NotificationScheduler {
                             } else if m >= 60 {
                                 content.body = "Còn \(m/60) giờ tới \(title)."
                             } else {
-                                content.body = "Còn \(m) phút tới \(title)."
+                                content.body = fallback
+                                    ? "Sắp tới giờ • \(title) còn \(m) phút."
+                                    : "Còn \(m) phút tới \(title)."
                             }
                             content.sound = .default
                             content.userInfo = ["planId": planID, "appointmentId": id]
@@ -101,6 +119,22 @@ final class NotificationScheduler {
                                     trigger: trigger
                                 )
                             )
+                            validReminderCount += 1
+                        }
+
+                        for m in mins {
+                            appendReminder(minutes: m)
+                        }
+
+                        // Nếu lịch quá gần khiến reminder người dùng chọn đã trôi qua,
+                        // tự tạo một mốc nhắc hợp lý thay vì im lặng không có thông báo.
+                        if validReminderCount == 0 {
+                            let gap = start.timeIntervalSince(now)
+                            if gap >= 10 * 60 {
+                                appendReminder(minutes: 5, fallback: true)
+                            } else if gap >= 3 * 60 {
+                                appendReminder(minutes: 1, fallback: true)
+                            }
                         }
                     }
 
