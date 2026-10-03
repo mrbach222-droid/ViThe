@@ -57,34 +57,18 @@ struct BachScanSplashView: View {
                 .offset(y: -135)
 
             VStack(spacing: 22) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 42, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.black, Color(red: 0.02, green: 0.18, blue: 0.19)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 176, height: 176)
-                        .shadow(color: Color.teal.opacity(0.35), radius: 24, y: 10)
-
-                    RoundedRectangle(cornerRadius: 42, style: .continuous)
-                        .stroke(Color.teal.opacity(0.8), lineWidth: 2)
-                        .frame(width: 176, height: 176)
-
-                    Image(systemName: "doc.viewfinder.fill")
-                        .font(.system(size: 76, weight: .medium))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.white, .teal],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-                .scaleEffect(appeared ? 1 : 0.88)
-                .opacity(appeared ? 1 : 0)
+                Image("BachScanLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 238, height: 238)
+                    .clipShape(RoundedRectangle(cornerRadius: 52, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 52, style: .continuous)
+                            .stroke(Color.teal.opacity(0.28), lineWidth: 1)
+                    }
+                    .shadow(color: Color.teal.opacity(0.30), radius: 28, x: 0, y: 12)
+                    .scaleEffect(appeared ? 1 : 0.90)
+                    .opacity(appeared ? 1 : 0)
 
                 VStack(spacing: 9) {
                     HStack(spacing: 0) {
