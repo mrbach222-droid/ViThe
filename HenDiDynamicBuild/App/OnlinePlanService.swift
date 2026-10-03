@@ -14,6 +14,7 @@ final class OnlinePlanService {
         let coordinate: CLLocationCoordinate2D
         let phone: String?
         let url: String?
+        let metadataScore: Double
     }
 
     private struct Leg {
@@ -21,124 +22,146 @@ final class OnlinePlanService {
         let distanceKm: Double
     }
 
-    private init() {}
+    private struct OverpassResponse: Decodable {
+        let elements: [OverpassElement]
+    }
+
+    private struct OverpassElement: Decodable {
+        let type: String
+        let id: Int64
+        let lat: Double?
+        let lon: Double?
+        let center: OverpassCenter?
+        let tags: [String: String]?
+    }
+
+    private struct OverpassCenter: Decodable {
+        let lat: Double
+        let lon: Double
+    }
+
+    private let session: URLSession
+
+    private init() {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 18
+        config.timeoutIntervalForResource = 24
+        config.httpAdditionalHeaders = [
+            "User-Agent": "HenDi/1.0.35 (personal iOS app; OpenStreetMap online planner)",
+            "Accept": "application/json"
+        ]
+        session = URLSession(configuration: config)
+    }
 
     func generate(origin: CLLocation, options: [String: Any]) async throws -> [String: Any] {
-        let roles = (options["roles"] as? [String])?.filter { !$0.isEmpty } ?? ["coffee","food","walk"]
+        let roles = (options["roles"] as? [String])?.filter { !$0.isEmpty } ?? ["coffee", "walk", "food"]
         let maxTravelMinutes = max(10, min(60, options["maxTravelMinutes"] as? Int ?? 20))
         let returnToStart = options["returnToStart"] as? Bool ?? true
         let mood = options["mood"] as? String ?? "balanced"
         let relation = options["relation"] as? String ?? ""
 
-        // Hà Nội: dùng bán kính bảo thủ để mỗi chặng không bị kéo quá xa.
-        let radiusKm = max(2.5, min(14.0, Double(maxTravelMinutes) * 0.24))
+        // Bán kính tìm kiếm cố tình chặt để tránh kéo người dùng từ Hà Đông lên trung tâm.
+        let radiusKm = max(2.2, min(12.0, Double(maxTravelMinutes) * 0.22))
+        let radiusMeters = Int(radiusKm * 1000)
 
         var pools: [String: [Candidate]] = [:]
         for role in Set(roles) {
-            let found = await searchCandidates(
+            pools[role] = try await searchOSM(
                 role: role,
                 mood: mood,
                 relation: relation,
                 origin: origin.coordinate,
-                radiusKm: radiusKm
+                radiusMeters: radiusMeters
             )
-            pools[role] = found
         }
 
-        var chosen: [Candidate] = []
-        var current = origin.coordinate
-
-        for (index, role) in roles.enumerated() {
-            let pool = (pools[role] ?? []).filter { candidate in
-                !chosen.contains(where: { self.nearSamePlace($0, candidate) })
-            }
-
-            guard !pool.isEmpty else { continue }
-
-            let isLast = index == roles.count - 1
-            let ranked = pool.map { candidate -> (Candidate, Double) in
-                let fromKm = distanceKm(current, candidate.coordinate)
-                let homeKm = distanceKm(origin.coordinate, candidate.coordinate)
-
-                // Chặng cuối ưu tiên đường về rõ rệt hơn để tạo vòng hợp lý.
-                let returnWeight = returnToStart ? (isLast ? 0.95 : 0.20) : 0
-                var score = fromKm + homeKm * returnWeight
-
-                // Tránh vòng lại gần như đúng điểm vừa đi.
-                if let previous = chosen.last {
-                    let previousHome = distanceKm(origin.coordinate, previous.coordinate)
-                    if homeKm > previousHome + radiusKm * 0.65 {
-                        score += 2.0
-                    }
-                }
-                return (candidate, score)
-            }
-            .sorted { $0.1 < $1.1 }
-
-            if let pick = ranked.first?.0 {
-                chosen.append(pick)
-                current = pick.coordinate
-            }
-        }
+        let chosen = chooseRouteCandidates(
+            roles: roles,
+            pools: pools,
+            origin: origin.coordinate,
+            returnToStart: returnToStart,
+            radiusKm: radiusKm
+        )
 
         guard chosen.count >= 2 else {
             throw NSError(
                 domain: "HenDiOnlinePlan",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Không tìm đủ địa điểm online phù hợp quanh bạn. Hãy tăng thời gian di chuyển tối đa."]
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "OpenStreetMap chưa tìm đủ địa điểm phù hợp quanh bạn. Hãy thử tăng giới hạn di chuyển hoặc đổi phong cách."
+                ]
             )
         }
 
-        // Tính tuyến thật bằng MapKit cho các điểm đã chọn.
         var legMinutes: [Int] = []
         var legDistances: [Double] = []
 
         let firstLeg = await route(from: origin.coordinate, to: chosen[0].coordinate)
-        let originMinutes = firstLeg?.minutes ?? estimateMinutes(distanceKm(origin.coordinate, chosen[0].coordinate))
-        let originDistance = firstLeg?.distanceKm ?? distanceKm(origin.coordinate, chosen[0].coordinate)
+        let originMinutes = firstLeg?.minutes
+            ?? estimateMinutes(distanceKm(origin.coordinate, chosen[0].coordinate))
+        let originDistance = firstLeg?.distanceKm
+            ?? distanceKm(origin.coordinate, chosen[0].coordinate)
 
-        for i in 0..<(chosen.count - 1) {
-            let leg = await route(from: chosen[i].coordinate, to: chosen[i + 1].coordinate)
-            let minutes = leg?.minutes ?? estimateMinutes(distanceKm(chosen[i].coordinate, chosen[i + 1].coordinate))
-            let km = leg?.distanceKm ?? distanceKm(chosen[i].coordinate, chosen[i + 1].coordinate)
-            legMinutes.append(minutes)
-            legDistances.append(km)
+        if originMinutes > maxTravelMinutes + 8 {
+            throw NSError(
+                domain: "HenDiOnlinePlan",
+                code: 2,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Điểm đầu phù hợp đang quá xa. Hãy tăng giới hạn di chuyển hoặc thử tạo Plan khác."
+                ]
+            )
+        }
+
+        if chosen.count > 1 {
+            for i in 0..<(chosen.count - 1) {
+                let leg = await route(from: chosen[i].coordinate, to: chosen[i + 1].coordinate)
+                let km = leg?.distanceKm ?? distanceKm(chosen[i].coordinate, chosen[i + 1].coordinate)
+                let minutes = leg?.minutes ?? estimateMinutes(km)
+
+                // Nếu riêng một chặng vượt quá giới hạn quá nhiều thì không trả Plan vòng vèo.
+                if minutes > maxTravelMinutes + 10 {
+                    throw NSError(
+                        domain: "HenDiOnlinePlan",
+                        code: 3,
+                        userInfo: [
+                            NSLocalizedDescriptionKey:
+                                "Cung đường vừa tạo có một chặng quá xa. Hãy thử tạo lại để Hẹn Đi chọn tuyến khác."
+                        ]
+                    )
+                }
+
+                legMinutes.append(minutes)
+                legDistances.append(km)
+            }
         }
 
         var returnMinutes = 0
         var returnDistance = 0.0
         if returnToStart, let last = chosen.last {
             let leg = await route(from: last.coordinate, to: origin.coordinate)
-            returnMinutes = leg?.minutes ?? estimateMinutes(distanceKm(last.coordinate, origin.coordinate))
             returnDistance = leg?.distanceKm ?? distanceKm(last.coordinate, origin.coordinate)
+            returnMinutes = leg?.minutes ?? estimateMinutes(returnDistance)
         }
 
-        // Nếu điểm đầu thực tế quá xa so với yêu cầu, báo để UI gợi ý nới phạm vi thay vì tạo Plan tệ.
-        if originMinutes > maxTravelMinutes + 8 {
-            throw NSError(
-                domain: "HenDiOnlinePlan",
-                code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Các địa điểm tìm được đang quá xa vị trí hiện tại. Hãy tăng giới hạn di chuyển hoặc thử phong cách khác."]
-            )
-        }
-
-        let placeObjects: [[String: Any]] = chosen.map { c in
+        let placeObjects: [[String: Any]] = chosen.map { candidate in
             [
-                "id": c.id,
-                "name": c.name,
-                "address": c.address,
-                "area": c.area,
-                "role": c.role,
-                "lat": c.coordinate.latitude,
-                "lon": c.coordinate.longitude,
-                "phone": c.phone ?? "",
-                "url": c.url ?? "",
-                "source": "Apple Maps"
+                "id": candidate.id,
+                "name": candidate.name,
+                "address": candidate.address,
+                "area": candidate.area,
+                "role": candidate.role,
+                "lat": candidate.coordinate.latitude,
+                "lon": candidate.coordinate.longitude,
+                "phone": candidate.phone ?? "",
+                "url": candidate.url ?? "",
+                "source": "OpenStreetMap"
             ]
         }
 
-        let totalDriving = originMinutes + legMinutes.reduce(0,+) + returnMinutes
-        let totalDistance = originDistance + legDistances.reduce(0,+) + returnDistance
+        let totalDriving = originMinutes + legMinutes.reduce(0, +) + returnMinutes
+        let totalDistance = originDistance + legDistances.reduce(0, +) + returnDistance
 
         return [
             "places": placeObjects,
@@ -155,230 +178,417 @@ final class OnlinePlanService {
             "returnToStart": returnToStart,
             "totalDrivingMinutes": totalDriving,
             "totalDistanceKm": round1(totalDistance),
-            "source": "Apple Maps"
+            "source": "OpenStreetMap",
+            "routingSource": "MapKit"
         ]
     }
 
-    private func searchCandidates(
+    // MARK: - OpenStreetMap / Overpass
+
+    private func searchOSM(
         role: String,
         mood: String,
         relation: String,
         origin: CLLocationCoordinate2D,
-        radiusKm: Double
-    ) async -> [Candidate] {
-        let queries = queriesFor(role: role, mood: mood, relation: relation)
-        var all: [Candidate] = []
+        radiusMeters: Int
+    ) async throws -> [Candidate] {
+        let filters = overpassFilters(role: role, mood: mood, relation: relation)
+        guard !filters.isEmpty else { return [] }
 
-        for query in queries.prefix(3) {
-            let request = MKLocalSearch.Request()
-            request.naturalLanguageQuery = query
-            request.resultTypes = .pointOfInterest
+        let lat = origin.latitude
+        let lon = origin.longitude
 
-            let latDelta = radiusKm / 111.0 * 2.0
-            let lonScale = max(0.2, cos(origin.latitude * .pi / 180))
-            let lonDelta = radiusKm / (111.0 * lonScale) * 2.0
-            request.region = MKCoordinateRegion(
-                center: origin,
-                span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
-            )
+        let clauses = filters.map { filter in
+            """
+            node(around:\(radiusMeters),\(lat),\(lon))\(filter);
+            way(around:\(radiusMeters),\(lat),\(lon))\(filter);
+            relation(around:\(radiusMeters),\(lat),\(lon))\(filter);
+            """
+        }.joined(separator: "\n")
 
+        let query = """
+        [out:json][timeout:14];
+        (
+        \(clauses)
+        );
+        out center tags;
+        """
+
+        var lastError: Error?
+        for endpoint in [
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter"
+        ] {
             do {
-                let response = try await MKLocalSearch(request: request).start()
-                for (index, item) in response.mapItems.prefix(16).enumerated() {
-                    guard let name = item.name, !name.isEmpty else { continue }
-                    guard isSuitable(item: item, role: role, mood: mood, relation: relation) else { continue }
-                    let c = item.placemark.coordinate
-                    let km = distanceKm(origin, c)
-                    if km > radiusKm * 1.25 { continue }
-
-                    let address = item.placemark.title ?? ""
-                    let area = item.placemark.subAdministrativeArea
-                        ?? item.placemark.locality
-                        ?? item.placemark.subLocality
-                        ?? "Gần bạn"
-                    let base = "\(role)|\(name)|\(c.latitude)|\(c.longitude)|\(index)"
-                    let id = "online-" + String(abs(base.hashValue), radix: 36)
-
-                    all.append(Candidate(
-                        id: id,
-                        name: name,
-                        address: address,
-                        area: area,
-                        role: role,
-                        coordinate: c,
-                        phone: item.phoneNumber,
-                        url: item.url?.absoluteString
-                    ))
+                let response = try await performOverpass(endpoint: endpoint, query: query)
+                let candidates = parseCandidates(
+                    response.elements,
+                    role: role,
+                    relation: relation,
+                    origin: origin,
+                    radiusMeters: radiusMeters
+                )
+                if !candidates.isEmpty {
+                    return Array(candidates.prefix(14))
                 }
             } catch {
-                continue
+                lastError = error
             }
         }
 
-        var unique: [Candidate] = []
-        for c in all.sorted(by: {
-            distanceKm(origin, $0.coordinate) < distanceKm(origin, $1.coordinate)
-        }) {
-            if !unique.contains(where: { nearSamePlace($0, c) }) {
-                unique.append(c)
-            }
-            if unique.count >= 10 { break }
+        if let lastError { throw lastError }
+        return []
+    }
+
+    private func performOverpass(endpoint: String, query: String) async throws -> OverpassResponse {
+        guard let url = URL(string: endpoint) else {
+            throw NSError(domain: "HenDiOSM", code: 10)
         }
-        return unique
-    }
 
-    private func queriesFor(role: String, mood: String, relation: String) -> [String] {
-        switch role {
-        case "coffee":
-            if relation == "solo" {
-                return ["quán cà phê yên tĩnh", "cafe", "coffee"]
-            }
-            return mood == "cheap"
-                ? ["cà phê bình dân", "quán cà phê", "coffee"]
-                : ["quán cà phê", "specialty coffee", "cafe"]
-        case "food":
-            if relation == "solo" {
-                return mood == "cheap"
-                    ? ["bún phở", "quán ăn bình dân", "cơm"]
-                    : ["bún phở", "quán ăn", "cơm"]
-            }
-            return mood == "cheap"
-                ? ["quán ăn bình dân", "quán ăn ngon", "đồ ăn"]
-                : ["nhà hàng", "quán ăn", "restaurant"]
-        case "snack":
-            return ["ăn vặt", "tráng miệng", "dessert"]
-        case "activity":
-            if mood == "indoor" {
-                return ["bowling", "trung tâm trò chơi", "bảo tàng"]
-            }
-            return ["bowling", "bảo tàng", "khu vui chơi"]
-        case "walk":
-            return relation == "solo"
-                ? ["công viên", "hồ", "nhà sách"]
-                : ["công viên", "hồ", "bảo tàng"]
-        case "night":
-            return ["rooftop", "bar", "pub"]
-        case "indoor":
-            return ["trung tâm thương mại", "cafe", "bảo tàng"]
-        default:
-            return ["địa điểm ăn uống", "cafe", "điểm tham quan"]
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(
+            "application/x-www-form-urlencoded; charset=utf-8",
+            forHTTPHeaderField: "Content-Type"
+        )
+        let encoded = "data=" + query.addingPercentEncoding(
+            withAllowedCharacters: .urlQueryAllowed
+        )!
+        request.httpBody = encoded.data(using: .utf8)
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode) else {
+            throw NSError(
+                domain: "HenDiOSM",
+                code: 11,
+                userInfo: [NSLocalizedDescriptionKey: "Máy chủ OpenStreetMap đang bận. Hãy thử lại sau."]
+            )
         }
+
+        return try JSONDecoder().decode(OverpassResponse.self, from: data)
     }
 
-    private func folded(_ text: String) -> String {
-        text.folding(
-            options: [.diacriticInsensitive, .caseInsensitive],
-            locale: Locale(identifier: "vi_VN")
-        ).lowercased()
-    }
-
-    private func containsAny(_ text: String, _ words: [String]) -> Bool {
-        let value = folded(text)
-        return words.contains { value.contains(folded($0)) }
-    }
-
-    private func isSuitable(
-        item: MKMapItem,
+    private func overpassFilters(
         role: String,
         mood: String,
         relation: String
-    ) -> Bool {
-        let name = item.name ?? ""
-        let address = item.placemark.title ?? ""
-        let text = name + " " + address
-        let category = item.pointOfInterestCategory
-
-        // Không bao giờ đưa các dịch vụ/tiện ích này vào một Plan đi chơi.
-        let blockedWords = [
-            "thẩm mỹ", "tham my", "beauty", "spa", "salon", "clinic",
-            "phòng khám", "phong kham", "nha khoa", "dental", "hospital",
-            "bệnh viện", "benh vien", "nhà thuốc", "nha thuoc", "pharmacy",
-            "ngân hàng", "ngan hang", "bank", "atm", "trường học", "truong hoc",
-            "school", "academy", "bất động sản", "bat dong san", "real estate",
-            "văn phòng", "van phong", "office", "gara", "garage", "rửa xe", "car wash"
-        ]
-        if containsAny(text, blockedWords) { return false }
-
-        if let category {
-            let blockedCategories: Set<MKPointOfInterestCategory> = [
-                .hospital, .pharmacy, .school, .university,
-                .fireStation, .police, .atm
-            ]
-            if blockedCategories.contains(category) { return false }
-
-            // Một số category mới chỉ có constant từ iOS 18; rawValue giữ tương thích ngược.
-            let raw = category.rawValue.lowercased()
-            if raw.contains("spa") || raw.contains("animalservice") { return false }
-        }
-
-        let categoryMatch: Bool
+    ) -> [String] {
         switch role {
         case "coffee":
-            categoryMatch = category == .cafe || category == .bakery
+            return [
+                "[\"amenity\"=\"cafe\"]",
+                "[\"shop\"=\"coffee\"]",
+                "[\"shop\"=\"tea\"]"
+            ]
 
         case "food":
-            categoryMatch = category == .restaurant || category == .bakery || category == .foodMarket
+            return [
+                "[\"amenity\"=\"restaurant\"]",
+                "[\"amenity\"=\"fast_food\"]",
+                "[\"amenity\"=\"food_court\"]"
+            ]
 
         case "snack":
-            categoryMatch = category == .bakery || category == .cafe || category == .foodMarket
+            return [
+                "[\"shop\"=\"bakery\"]",
+                "[\"amenity\"=\"ice_cream\"]",
+                "[\"cuisine\"=\"dessert\"]"
+            ]
 
         case "walk":
-            let allowed: Set<MKPointOfInterestCategory> = [
-                .park, .nationalPark, .museum,
-                .library, .beach, .marina, .zoo, .aquarium
+            return [
+                "[\"leisure\"=\"park\"]",
+                "[\"amenity\"=\"library\"]",
+                "[\"shop\"=\"books\"]",
+                "[\"tourism\"=\"museum\"]",
+                "[\"tourism\"=\"attraction\"]"
             ]
-            categoryMatch = category.map { allowed.contains($0) } ?? false
 
         case "activity":
-            let allowed: Set<MKPointOfInterestCategory> = [
-                .movieTheater, .museum, .theater, .amusementPark,
-                .aquarium, .zoo
+            return [
+                "[\"amenity\"=\"cinema\"]",
+                "[\"tourism\"=\"museum\"]",
+                "[\"leisure\"=\"bowling_alley\"]",
+                "[\"leisure\"=\"amusement_arcade\"]",
+                "[\"leisure\"=\"escape_game\"]"
             ]
-            categoryMatch = category.map { allowed.contains($0) } ?? false
 
         case "night":
-            categoryMatch = category == .nightlife || category == .restaurant
+            if relation == "solo" {
+                return [
+                    "[\"amenity\"=\"cafe\"]",
+                    "[\"amenity\"=\"restaurant\"][\"opening_hours\"]"
+                ]
+            }
+            return [
+                "[\"amenity\"=\"bar\"]",
+                "[\"amenity\"=\"pub\"]",
+                "[\"amenity\"=\"restaurant\"][\"outdoor_seating\"=\"yes\"]"
+            ]
 
         case "indoor":
-            let allowed: Set<MKPointOfInterestCategory> = [
-                .movieTheater, .museum, .theater, .library, .cafe, .restaurant
+            return [
+                "[\"amenity\"=\"cinema\"]",
+                "[\"tourism\"=\"museum\"]",
+                "[\"amenity\"=\"library\"]",
+                "[\"amenity\"=\"cafe\"]"
             ]
-            categoryMatch = category.map { allowed.contains($0) } ?? false
 
         default:
-            categoryMatch = category != nil
+            return [
+                "[\"amenity\"=\"cafe\"]",
+                "[\"amenity\"=\"restaurant\"]",
+                "[\"leisure\"=\"park\"]"
+            ]
         }
+    }
 
-        if categoryMatch {
-            if relation == "solo" {
-                // Một mình chill: loại những nơi thiên về tiệc/nhóm đông.
-                if containsAny(text, ["karaoke", "nightclub", "night club", "club", "lounge", "pub"]) {
-                    return false
-                }
+    private func parseCandidates(
+        _ elements: [OverpassElement],
+        role: String,
+        relation: String,
+        origin: CLLocationCoordinate2D,
+        radiusMeters: Int
+    ) -> [Candidate] {
+        var output: [Candidate] = []
+
+        for element in elements {
+            let tags = element.tags ?? [:]
+            guard let rawName = tags["name"] ?? tags["brand"],
+                  !rawName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                continue
             }
-            return true
+
+            guard let coordinate = coordinate(for: element) else { continue }
+            let meters = distanceKm(origin, coordinate) * 1000
+            guard meters <= Double(radiusMeters) * 1.15 else { continue }
+
+            if shouldBlock(tags: tags, name: rawName, role: role, relation: relation) {
+                continue
+            }
+
+            let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let area = tags["addr:district"]
+                ?? tags["addr:suburb"]
+                ?? tags["addr:quarter"]
+                ?? tags["addr:city"]
+                ?? "Gần bạn"
+            let address = osmAddress(tags)
+            let website = tags["website"] ?? tags["contact:website"]
+            let phone = tags["phone"] ?? tags["contact:phone"]
+
+            var quality = 0.0
+            if tags["opening_hours"] != nil { quality += 2.0 }
+            if website != nil { quality += 1.0 }
+            if phone != nil { quality += 0.6 }
+            if tags["cuisine"] != nil { quality += 0.8 }
+            if tags["wikidata"] != nil || tags["wikipedia"] != nil { quality += 1.5 }
+            if tags["brand"] != nil { quality += 0.5 }
+
+            output.append(
+                Candidate(
+                    id: "osm-\(element.type)-\(element.id)",
+                    name: name,
+                    address: address,
+                    area: area,
+                    role: role,
+                    coordinate: coordinate,
+                    phone: phone,
+                    url: website,
+                    metadataScore: quality
+                )
+            )
         }
 
-        // Apple Maps đôi khi không gán category. Khi đó chỉ nhận nếu tên thật sự khớp vai trò.
+        var unique: [Candidate] = []
+        let sorted = output.sorted { a, b in
+            let aDistance = distanceKm(origin, a.coordinate)
+            let bDistance = distanceKm(origin, b.coordinate)
+            let aScore = aDistance - a.metadataScore * 0.08
+            let bScore = bDistance - b.metadataScore * 0.08
+            return aScore < bScore
+        }
+
+        for candidate in sorted {
+            if !unique.contains(where: { nearSamePlace($0, candidate) }) {
+                unique.append(candidate)
+            }
+            if unique.count >= 14 { break }
+        }
+
+        return unique
+    }
+
+    private func shouldBlock(
+        tags: [String: String],
+        name: String,
+        role: String,
+        relation: String
+    ) -> Bool {
+        let text = folded(
+            name + " " +
+            (tags["amenity"] ?? "") + " " +
+            (tags["shop"] ?? "") + " " +
+            (tags["healthcare"] ?? "")
+        )
+
+        let blocked = [
+            "spa", "beauty", "hairdresser", "clinic", "hospital", "dentist",
+            "pharmacy", "bank", "atm", "school", "university", "office",
+            "car_repair", "car_wash", "estate_agent", "veterinary",
+            "tham my", "tham mỹ", "nha khoa", "phong kham", "phòng khám"
+        ]
+        if blocked.contains(where: { text.contains(folded($0)) }) { return true }
+
+        if relation == "solo" {
+            let soloBlocked = ["nightclub", "karaoke", "stripclub"]
+            if soloBlocked.contains(where: { text.contains($0) }) { return true }
+        }
+
+        // Bảo vệ thêm: role phải đúng tag OSM thật, không tự gán theo query.
         switch role {
         case "coffee":
-            return containsAny(text, ["cafe", "coffee", "cà phê", "ca phe", "tea", "trà"])
+            return tags["amenity"] != "cafe"
+                && tags["shop"] != "coffee"
+                && tags["shop"] != "tea"
+
         case "food":
-            return containsAny(text, ["phở", "pho", "bún", "bun", "cơm", "com", "bánh mì", "banh mi", "cháo", "chao", "restaurant", "quán ăn", "quan an"])
+            return !["restaurant", "fast_food", "food_court"].contains(tags["amenity"] ?? "")
+
         case "snack":
-            return containsAny(text, ["chè", "che", "dessert", "bakery", "bánh", "banh", "ăn vặt", "an vat"])
+            return tags["shop"] != "bakery"
+                && tags["amenity"] != "ice_cream"
+                && tags["cuisine"] != "dessert"
+
         case "walk":
-            return containsAny(text, ["công viên", "cong vien", "park", "hồ", " lake", "museum", "bảo tàng", "bao tang", "nhà sách", "nha sach", "bookstore", "library", "thư viện", "thu vien", "văn miếu", "van mieu", "đền", "den", "chùa", "chua"])
+            let ok = tags["leisure"] == "park"
+                || tags["amenity"] == "library"
+                || tags["shop"] == "books"
+                || ["museum", "attraction"].contains(tags["tourism"] ?? "")
+            return !ok
+
         case "activity":
-            return containsAny(text, ["bowling", "cinema", "rạp", "rap", "museum", "bảo tàng", "bao tang", "arcade", "game", "workshop", "pottery"])
+            let ok = tags["amenity"] == "cinema"
+                || tags["tourism"] == "museum"
+                || ["bowling_alley", "amusement_arcade", "escape_game"].contains(tags["leisure"] ?? "")
+            return !ok
+
         case "night":
-            return containsAny(text, ["rooftop", "bar", "pub", "sky"])
+            if relation == "solo" {
+                return tags["amenity"] != "cafe" && tags["amenity"] != "restaurant"
+            }
+            return !["bar", "pub", "restaurant"].contains(tags["amenity"] ?? "")
+
         case "indoor":
-            return containsAny(text, ["cinema", "rạp", "rap", "museum", "bảo tàng", "bao tang", "cafe", "coffee"])
+            let ok = tags["amenity"] == "cinema"
+                || tags["amenity"] == "library"
+                || tags["amenity"] == "cafe"
+                || tags["tourism"] == "museum"
+            return !ok
+
         default:
             return false
         }
     }
+
+    private func coordinate(for element: OverpassElement) -> CLLocationCoordinate2D? {
+        if let lat = element.lat, let lon = element.lon {
+            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        }
+        if let center = element.center {
+            return CLLocationCoordinate2D(latitude: center.lat, longitude: center.lon)
+        }
+        return nil
+    }
+
+    private func osmAddress(_ tags: [String: String]) -> String {
+        let house = tags["addr:housenumber"] ?? ""
+        let street = tags["addr:street"] ?? ""
+        let quarter = tags["addr:quarter"] ?? tags["addr:suburb"] ?? ""
+        let city = tags["addr:city"] ?? "Hà Nội"
+
+        let first = [house, street].filter { !$0.isEmpty }.joined(separator: " ")
+        return [first, quarter, city].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    // MARK: - Route optimization
+
+    private func chooseRouteCandidates(
+        roles: [String],
+        pools: [String: [Candidate]],
+        origin: CLLocationCoordinate2D,
+        returnToStart: Bool,
+        radiusKm: Double
+    ) -> [Candidate] {
+        struct Beam {
+            var items: [Candidate]
+            var score: Double
+        }
+
+        var beams: [Beam] = [Beam(items: [], score: 0)]
+
+        for role in roles {
+            guard let pool = pools[role], !pool.isEmpty else { continue }
+            var next: [Beam] = []
+
+            for beam in beams {
+                let from = beam.items.last?.coordinate ?? origin
+
+                for candidate in pool.prefix(7) {
+                    if beam.items.contains(where: { nearSamePlace($0, candidate) }) {
+                        continue
+                    }
+
+                    let stepKm = distanceKm(from, candidate.coordinate)
+                    let homeKm = distanceKm(origin, candidate.coordinate)
+
+                    var score = beam.score + stepKm
+                    score -= candidate.metadataScore * 0.10
+
+                    // Phạt mạnh tuyến kéo dần ra xa nhà.
+                    if let previous = beam.items.last {
+                        let prevHome = distanceKm(origin, previous.coordinate)
+                        if homeKm > prevHome + radiusKm * 0.45 {
+                            score += (homeKm - prevHome) * 1.8
+                        }
+                    }
+
+                    next.append(
+                        Beam(items: beam.items + [candidate], score: score)
+                    )
+                }
+            }
+
+            beams = next.sorted { a, b in
+                let aReturn = returnToStart
+                    ? distanceKm(a.items.last?.coordinate ?? origin, origin)
+                    : 0
+                let bReturn = returnToStart
+                    ? distanceKm(b.items.last?.coordinate ?? origin, origin)
+                    : 0
+                return a.score + aReturn * 0.65 < b.score + bReturn * 0.65
+            }
+
+            if beams.count > 18 {
+                beams = Array(beams.prefix(18))
+            }
+        }
+
+        guard !beams.isEmpty else { return [] }
+
+        return beams.min { a, b in
+            let aReturn = returnToStart
+                ? distanceKm(a.items.last?.coordinate ?? origin, origin)
+                : 0
+            let bReturn = returnToStart
+                ? distanceKm(b.items.last?.coordinate ?? origin, origin)
+                : 0
+            return a.score + aReturn * 0.85 < b.score + bReturn * 0.85
+        }?.items ?? []
+    }
+
+    // MARK: - MapKit routing only
 
     private func route(
         from: CLLocationCoordinate2D,
@@ -397,10 +607,13 @@ final class OnlinePlanService {
                     continuation.resume(returning: nil)
                     return
                 }
-                continuation.resume(returning: Leg(
-                    minutes: max(1, Int(ceil(response.expectedTravelTime / 60))),
-                    distanceKm: max(0, response.distance / 1000)
-                ))
+
+                continuation.resume(
+                    returning: Leg(
+                        minutes: max(1, Int(ceil(response.expectedTravelTime / 60))),
+                        distanceKm: max(0, response.distance / 1000)
+                    )
+                )
             }
         }
     }
@@ -418,8 +631,15 @@ final class OnlinePlanService {
     }
 
     private func nearSamePlace(_ a: Candidate, _ b: Candidate) -> Bool {
-        if a.name.caseInsensitiveCompare(b.name) == .orderedSame { return true }
+        if folded(a.name) == folded(b.name) { return true }
         return distanceKm(a.coordinate, b.coordinate) < 0.08
+    }
+
+    private func folded(_ text: String) -> String {
+        text.folding(
+            options: [.diacriticInsensitive, .caseInsensitive],
+            locale: Locale(identifier: "vi_VN")
+        ).lowercased()
     }
 
     private func round1(_ value: Double) -> Double {
