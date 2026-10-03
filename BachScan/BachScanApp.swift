@@ -307,8 +307,36 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
+enum PDFExportQuality: String, CaseIterable, Identifiable {
+    case light = "Nhẹ"
+    case standard = "Chuẩn"
+    case sharp = "Rõ nét"
+
+    var id: String { rawValue }
+
+    var maxLongEdge: CGFloat {
+        switch self {
+        case .light: return 1350
+        case .standard: return 1800
+        case .sharp: return 2600
+        }
+    }
+
+    var jpegQuality: CGFloat {
+        switch self {
+        case .light: return 0.58
+        case .standard: return 0.74
+        case .sharp: return 0.90
+        }
+    }
+}
+
 enum FileMaker {
-    static func pdf(from images: [UIImage], name: String = "BachScan") throws -> URL {
+    static func pdf(
+        from images: [UIImage],
+        name: String = "BachScan",
+        quality: PDFExportQuality = .standard
+    ) throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(name)-\(Int(Date().timeIntervalSince1970)).pdf")
 
@@ -316,25 +344,57 @@ enum FileMaker {
         let renderer = UIGraphicsPDFRenderer(bounds: a4)
 
         try renderer.writePDF(to: url) { ctx in
-            for image in images {
-                ctx.beginPage()
-                UIColor.white.setFill()
-                ctx.fill(a4)
+            for original in images {
+                autoreleasepool {
+                    let image = pdfReadyImage(original, quality: quality)
 
-                let inset = a4.insetBy(dx: 18, dy: 18)
-                let ratio = min(inset.width / image.size.width, inset.height / image.size.height)
-                let target = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
-                let rect = CGRect(
-                    x: a4.midX - target.width / 2,
-                    y: a4.midY - target.height / 2,
-                    width: target.width,
-                    height: target.height
-                )
-                image.draw(in: rect)
+                    ctx.beginPage()
+                    UIColor.white.setFill()
+                    ctx.fill(a4)
+
+                    let inset = a4.insetBy(dx: 18, dy: 18)
+                    let ratio = min(inset.width / image.size.width, inset.height / image.size.height)
+                    let target = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+                    let rect = CGRect(
+                        x: a4.midX - target.width / 2,
+                        y: a4.midY - target.height / 2,
+                        width: target.width,
+                        height: target.height
+                    )
+                    image.draw(in: rect)
+                }
             }
         }
 
         return url
+    }
+
+    private static func pdfReadyImage(_ image: UIImage, quality: PDFExportQuality) -> UIImage {
+        let source = image.normalizedUp()
+        let width = source.size.width * source.scale
+        let height = source.size.height * source.scale
+        let longEdge = max(width, height)
+        let scale = min(1, quality.maxLongEdge / max(longEdge, 1))
+        let pixelSize = CGSize(
+            width: max(1, floor(width * scale)),
+            height: max(1, floor(height * scale))
+        )
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+
+        let resized = UIGraphicsImageRenderer(size: pixelSize, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: pixelSize))
+            source.draw(in: CGRect(origin: .zero, size: pixelSize))
+        }
+
+        guard let jpeg = resized.jpegData(compressionQuality: quality.jpegQuality),
+              let compressed = UIImage(data: jpeg) else {
+            return resized
+        }
+        return compressed
     }
 
     static func jpgs(from images: [UIImage], quality: CGFloat = 0.94, prefix: String = "BachScan") -> [URL] {
