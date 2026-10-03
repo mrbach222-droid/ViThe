@@ -44,13 +44,18 @@ final class OnlinePlanService {
     }
 
     private let session: URLSession
+    private let cacheQueue = DispatchQueue(label: "vn.ngocbach.hendi.online-plan-cache")
+    private var searchCache: [String: (date: Date, values: [Candidate])] = [:]
+    private var areaCache: [String: (date: Date, coordinate: CLLocationCoordinate2D)] = [:]
+    private let searchCacheTTL: TimeInterval = 12 * 60
+    private let areaCacheTTL: TimeInterval = 24 * 60 * 60
 
     private init() {
         let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 18
-        config.timeoutIntervalForResource = 24
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 14
         config.httpAdditionalHeaders = [
-            "User-Agent": "HenDi/1.0.35 (personal iOS app; OpenStreetMap online planner)",
+            "User-Agent": "HenDi/1.0.40 (personal iOS app; OpenStreetMap online planner)",
             "Accept": "application/json"
         ]
         session = URLSession(configuration: config)
@@ -268,11 +273,24 @@ final class OnlinePlanService {
     }
 
     private func geocodeArea(_ area: String) async -> CLLocationCoordinate2D? {
+        let key = folded(area)
+        if let cached = cacheQueue.sync(execute: { () -> CLLocationCoordinate2D? in
+            guard let item = areaCache[key],
+                  Date().timeIntervalSince(item.date) <= areaCacheTTL else { return nil }
+            return item.coordinate
+        }) {
+            return cached
+        }
+
         let geocoder = CLGeocoder()
         let query = "\(area), Hà Nội, Việt Nam"
         do {
             let placemarks = try await geocoder.geocodeAddressString(query)
-            return placemarks.first?.location?.coordinate
+            guard let coordinate = placemarks.first?.location?.coordinate else { return nil }
+            cacheQueue.sync {
+                areaCache[key] = (Date(), coordinate)
+            }
+            return coordinate
         } catch {
             return nil
         }
@@ -287,6 +305,21 @@ final class OnlinePlanService {
         origin: CLLocationCoordinate2D,
         radiusMeters: Int
     ) async throws -> [Candidate] {
+        let cacheKey = [
+            role, mood, relation,
+            String(format: "%.3f", origin.latitude),
+            String(format: "%.3f", origin.longitude),
+            String(radiusMeters)
+        ].joined(separator: "|")
+
+        if let cached = cacheQueue.sync(execute: { () -> [Candidate]? in
+            guard let item = searchCache[cacheKey],
+                  Date().timeIntervalSince(item.date) <= searchCacheTTL else { return nil }
+            return item.values
+        }) {
+            return cached
+        }
+
         let filters = overpassFilters(role: role, mood: mood, relation: relation)
         guard !filters.isEmpty else { return [] }
 
@@ -302,7 +335,7 @@ final class OnlinePlanService {
         }.joined(separator: "\n")
 
         let query = """
-        [out:json][timeout:14];
+        [out:json][timeout:9];
         (
         \(clauses)
         );
@@ -325,7 +358,11 @@ final class OnlinePlanService {
                 )
                 let verified = await verifyCandidates(candidates, role: role)
                 if !verified.isEmpty {
-                    return Array(verified.prefix(12))
+                    let result = Array(verified.prefix(12))
+                    cacheQueue.sync {
+                        searchCache[cacheKey] = (Date(), result)
+                    }
+                    return result
                 }
             } catch {
                 lastError = error
@@ -656,7 +693,7 @@ final class OnlinePlanService {
             needsCrossCheck.append(candidate)
         }
 
-        let sample = Array(needsCrossCheck.prefix(8))
+        let sample = Array(needsCrossCheck.prefix(4))
         let checked = await withTaskGroup(of: Candidate?.self) { group in
             for candidate in sample {
                 group.addTask {
