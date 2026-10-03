@@ -1,3 +1,4 @@
+import ActivityKit
 import CoreLocation
 import UIKit
 import WebKit
@@ -288,6 +289,36 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
             }
         case "notificationStatus":
             NotificationScheduler.shared.status { value in
+                self.reply(id: id, data: value)
+            }
+        case "systemStatus":
+            let obj = data as? [String: Any] ?? [:]
+            let appointmentID = obj["appointmentId"] as? String ?? ""
+            let locationManager = CLLocationManager()
+            let locationAuthorization: String
+            switch locationManager.authorizationStatus {
+            case .authorizedAlways: locationAuthorization = "always"
+            case .authorizedWhenInUse: locationAuthorization = "whenInUse"
+            case .denied: locationAuthorization = "denied"
+            case .restricted: locationAuthorization = "restricted"
+            case .notDetermined: locationAuthorization = "notDetermined"
+            @unknown default: locationAuthorization = "unknown"
+            }
+
+            NotificationScheduler.shared.status { status in
+                var value = status
+                value["liveActivitiesEnabled"] = ActivityAuthorizationInfo().areActivitiesEnabled
+                let activities = Activity<HenDiActivityAttributes>.activities
+                value["activeLiveActivities"] = activities.count
+                value["matchingLiveActivity"] = !appointmentID.isEmpty && activities.contains {
+                    $0.attributes.appointmentID == appointmentID
+                }
+                value["locationAuthorization"] = locationAuthorization
+                if #available(iOS 14.0, *) {
+                    value["preciseLocation"] = locationManager.accuracyAuthorization == .fullAccuracy
+                } else {
+                    value["preciseLocation"] = true
+                }
                 self.reply(id: id, data: value)
             }
         case "syncNotifications":
