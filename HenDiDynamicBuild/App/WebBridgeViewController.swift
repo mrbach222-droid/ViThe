@@ -2,7 +2,7 @@ import CoreLocation
 import UIKit
 import WebKit
 
-final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate {
+final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
     private var pendingPlanID: String?
     private var keyboardObservers: [NSObjectProtocol] = []
@@ -22,6 +22,7 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.isOpaque = false
         webView.backgroundColor = .clear
@@ -92,6 +93,53 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
         alert.addAction(UIAlertAction(title: "Mở Cài đặt", style: .default) { _ in
             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
             UIApplication.shared.open(url)
+        })
+        present(alert, animated: true)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        guard presentedViewController == nil else {
+            completionHandler(false)
+            return
+        }
+
+        let alert = UIAlertController(
+            title: "Hẹn Đi",
+            message: message,
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Hủy", style: .cancel) { _ in
+            completionHandler(false)
+        })
+        alert.addAction(UIAlertAction(title: "Xóa", style: .destructive) { _ in
+            completionHandler(true)
+        })
+        present(alert, animated: true)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard presentedViewController == nil else {
+            completionHandler()
+            return
+        }
+
+        let alert = UIAlertController(
+            title: "Hẹn Đi",
+            message: message,
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            completionHandler()
         })
         present(alert, animated: true)
     }
