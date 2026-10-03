@@ -15,6 +15,8 @@ final class OnlinePlanService {
         let phone: String?
         let url: String?
         let metadataScore: Double
+        let lastUpdated: Date?
+        let hasLiveSignals: Bool
     }
 
     private struct Leg {
@@ -33,6 +35,7 @@ final class OnlinePlanService {
         let lon: Double?
         let center: OverpassCenter?
         let tags: [String: String]?
+        let timestamp: String?
     }
 
     private struct OverpassCenter: Decodable {
@@ -226,7 +229,7 @@ final class OnlinePlanService {
         (
         \(clauses)
         );
-        out center tags;
+        out center tags meta;
         """
 
         var lastError: Error?
@@ -243,8 +246,9 @@ final class OnlinePlanService {
                     origin: origin,
                     radiusMeters: radiusMeters
                 )
-                if !candidates.isEmpty {
-                    return Array(candidates.prefix(14))
+                let verified = await verifyCandidates(candidates, role: role)
+                if !verified.isEmpty {
+                    return Array(verified.prefix(12))
                 }
             } catch {
                 lastError = error
@@ -392,6 +396,9 @@ final class OnlinePlanService {
             let address = osmAddress(tags)
             let website = tags["website"] ?? tags["contact:website"]
             let phone = tags["phone"] ?? tags["contact:phone"]
+            let openingHours = tags["opening_hours"]
+            let updated = element.timestamp.flatMap { ISO8601DateFormatter().date(from: $0) }
+            let hasLiveSignals = openingHours != nil || website != nil || phone != nil || tags["brand"] != nil
 
             var quality = 0.0
             if tags["opening_hours"] != nil { quality += 2.0 }
@@ -411,7 +418,9 @@ final class OnlinePlanService {
                     coordinate: coordinate,
                     phone: phone,
                     url: website,
-                    metadataScore: quality
+                    metadataScore: quality,
+                    lastUpdated: updated,
+                    hasLiveSignals: hasLiveSignals
                 )
             )
         }
@@ -455,6 +464,18 @@ final class OnlinePlanService {
             "tham my", "tham mỹ", "nha khoa", "phong kham", "phòng khám"
         ]
         if blocked.contains(where: { text.contains(folded($0)) }) { return true }
+
+        // OSM thường giữ lịch sử POI bằng các namespace này khi nơi đó đã ngừng hoạt động.
+        let lifecyclePrefixes = ["disused:", "abandoned:", "demolished:", "razed:", "was:", "former:"]
+        if tags.keys.contains(where: { key in lifecyclePrefixes.contains(where: { key.hasPrefix($0) }) }) {
+            return true
+        }
+        if ["yes", "true", "1"].contains((tags["disused"] ?? "").lowercased()) { return true }
+        if ["yes", "true", "1"].contains((tags["abandoned"] ?? "").lowercased()) { return true }
+        if ["vacant", "closed"].contains((tags["shop"] ?? "").lowercased()) { return true }
+        if ["closed", "off", "no"].contains((tags["opening_hours"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) {
+            return true
+        }
 
         if relation == "solo" {
             let soloBlocked = ["nightclub", "karaoke", "stripclub"]
@@ -525,6 +546,106 @@ final class OnlinePlanService {
 
         let first = [house, street].filter { !$0.isEmpty }.joined(separator: " ")
         return [first, quarter, city].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    private func isCommercialRole(_ role: String) -> Bool {
+        ["coffee", "food", "snack", "night"].contains(role)
+    }
+
+    private func verifyCandidates(_ candidates: [Candidate], role: String) async -> [Candidate] {
+        guard isCommercialRole(role) else { return candidates }
+
+        let now = Date()
+        let threeYears = 3.0 * 365.25 * 24 * 3600
+        let sevenYears = 7.0 * 365.25 * 24 * 3600
+
+        var immediate: [Candidate] = []
+        var needsCrossCheck: [Candidate] = []
+
+        for candidate in candidates {
+            let age = candidate.lastUpdated.map { now.timeIntervalSince($0) } ?? .infinity
+
+            // Có tín hiệu hoạt động và dữ liệu OSM tương đối mới: chấp nhận thẳng.
+            if candidate.hasLiveSignals && age <= threeYears {
+                immediate.append(candidate)
+                continue
+            }
+
+            // POI quá cũ, không có giờ/điện thoại/web/brand thì loại luôn.
+            if !candidate.hasLiveSignals && age > sevenYears {
+                continue
+            }
+
+            needsCrossCheck.append(candidate)
+        }
+
+        let sample = Array(needsCrossCheck.prefix(8))
+        let checked = await withTaskGroup(of: Candidate?.self) { group in
+            for candidate in sample {
+                group.addTask {
+                    let ok = await self.verifyWithAppleMaps(candidate)
+                    return ok ? candidate : nil
+                }
+            }
+
+            var values: [Candidate] = []
+            for await value in group {
+                if let value { values.append(value) }
+            }
+            return values
+        }
+
+        let checkedIDs = Set(checked.map(\.id))
+        let orderedChecked = sample.filter { checkedIDs.contains($0.id) }
+        let all = immediate + orderedChecked
+
+        return all.sorted { a, b in
+            let aAge = a.lastUpdated.map { now.timeIntervalSince($0) } ?? .infinity
+            let bAge = b.lastUpdated.map { now.timeIntervalSince($0) } ?? .infinity
+            let aFresh = aAge <= threeYears ? 0.0 : 1.0
+            let bFresh = bAge <= threeYears ? 0.0 : 1.0
+            if aFresh != bFresh { return aFresh < bFresh }
+            return a.metadataScore > b.metadataScore
+        }
+    }
+
+    private func verifyWithAppleMaps(_ candidate: Candidate) async -> Bool {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = candidate.name
+        request.resultTypes = .pointOfInterest
+        request.region = MKCoordinateRegion(
+            center: candidate.coordinate,
+            span: MKCoordinateSpan(latitudeDelta: 0.018, longitudeDelta: 0.018)
+        )
+
+        do {
+            let response = try await MKLocalSearch(request: request).start()
+            let wanted = folded(candidate.name)
+            let wantedTokens = Set(wanted.split(separator: " ").map(String.init).filter { $0.count >= 3 })
+
+            for item in response.mapItems.prefix(10) {
+                guard let resultName = item.name else { continue }
+                let resultCoordinate = item.placemark.coordinate
+                let meters = distanceKm(candidate.coordinate, resultCoordinate) * 1000
+                guard meters <= 300 else { continue }
+
+                let got = folded(resultName)
+                if got.contains(wanted) || wanted.contains(got) {
+                    return true
+                }
+
+                let gotTokens = Set(got.split(separator: " ").map(String.init).filter { $0.count >= 3 })
+                if !wantedTokens.isEmpty {
+                    let overlap = wantedTokens.intersection(gotTokens).count
+                    let ratio = Double(overlap) / Double(max(wantedTokens.count, 1))
+                    if ratio >= 0.60 { return true }
+                }
+            }
+        } catch {
+            return false
+        }
+
+        return false
     }
 
     // MARK: - Route optimization
