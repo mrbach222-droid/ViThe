@@ -28,6 +28,7 @@ final class DynamicIslandManager {
     }
 
     private let fm = FileManager.default
+    private let liveLeadWindow: TimeInterval = 4 * 60 * 60
 
     private let isoFractional: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
@@ -172,6 +173,42 @@ final class DynamicIslandManager {
         }
     }
 
+    private func scheduleBackgroundRefresh(for start: Date) {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
+
+        let now = Date()
+        let preferred = start.addingTimeInterval(-(liveLeadWindow - 10 * 60))
+        let earliest = preferred > now.addingTimeInterval(60)
+            ? preferred
+            : now.addingTimeInterval(60)
+
+        let request = BGAppRefreshTaskRequest(identifier: Self.taskID)
+        request.earliestBeginDate = earliest
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    private func startActivity(_ attrs: HenDiActivityAttributes) async throws {
+        for activity in Activity<HenDiActivityAttributes>.activities
+        where activity.attributes.appointmentID != attrs.appointmentID {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+
+        if !Activity<HenDiActivityAttributes>.activities.contains(where: {
+            $0.attributes.appointmentID == attrs.appointmentID
+        }) {
+            let state = initialState(for: attrs)
+            _ = try Activity<HenDiActivityAttributes>.request(
+                attributes: attrs,
+                content: ActivityContent(state: state, staleDate: nil),
+                pushType: nil
+            )
+        }
+
+        await MainActor.run {
+            SmartPlanLocationManager.shared.activate(attributes: attrs)
+        }
+    }
+
     func sync(
         object: [String: Any],
         completion: @escaping (Result<[String: Any], Error>) -> Void
@@ -202,17 +239,25 @@ final class DynamicIslandManager {
             if Activity<HenDiActivityAttributes>.activities.contains(where: {
                 $0.attributes.appointmentID == attrs.appointmentID
             }) {
+                BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
                 SmartPlanLocationManager.shared.activate(attributes: attrs)
-                completion(.success(["started": true, "updated": true, "smartArrival": true]))
+                completion(.success([
+                    "started": true,
+                    "updated": true,
+                    "scheduled": false,
+                    "smartArrival": true
+                ]))
                 return
             }
 
             let secondsUntil = attrs.startAt.timeIntervalSince(now)
-            guard secondsUntil <= 4 * 60 * 60 else {
+            guard secondsUntil <= liveLeadWindow else {
+                scheduleBackgroundRefresh(for: attrs.startAt)
                 completion(.success([
                     "started": false,
                     "scheduled": true,
-                    "reason": "too_early"
+                    "reason": "too_early",
+                    "startsWithinHours": 4
                 ]))
                 return
             }
@@ -227,25 +272,13 @@ final class DynamicIslandManager {
 
             Task {
                 do {
-                    for activity in Activity<HenDiActivityAttributes>.activities {
-                        await activity.end(nil, dismissalPolicy: .immediate)
-                    }
-
-                    let state = self.initialState(for: attrs)
-                    _ = try Activity<HenDiActivityAttributes>.request(
-                        attributes: attrs,
-                        content: ActivityContent(state: state, staleDate: nil),
-                        pushType: nil
-                    )
-
-                    await MainActor.run {
-                        SmartPlanLocationManager.shared.activate(attributes: attrs)
-                    }
-
+                    BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.taskID)
+                    try await self.startActivity(attrs)
                     DispatchQueue.main.async {
                         completion(.success([
                             "started": true,
                             "updated": false,
+                            "scheduled": false,
                             "smartArrival": true
                         ]))
                     }
@@ -264,13 +297,33 @@ final class DynamicIslandManager {
         guard let payload = loadPersisted(),
               let attrs = attributes(payload) else { return }
 
-        if Date() >= attrs.endAt.addingTimeInterval(4 * 60 * 60) {
+        let now = Date()
+        if now >= attrs.endAt.addingTimeInterval(4 * 60 * 60) {
             await endAll()
             return
         }
 
-        await MainActor.run {
-            SmartPlanLocationManager.shared.resume(attributes: attrs)
+        if Activity<HenDiActivityAttributes>.activities.contains(where: {
+            $0.attributes.appointmentID == attrs.appointmentID
+        }) {
+            await MainActor.run {
+                SmartPlanLocationManager.shared.resume(attributes: attrs)
+            }
+            return
+        }
+
+        let secondsUntil = attrs.startAt.timeIntervalSince(now)
+        if secondsUntil > liveLeadWindow {
+            scheduleBackgroundRefresh(for: attrs.startAt)
+            return
+        }
+
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+
+        do {
+            try await startActivity(attrs)
+        } catch {
+            // App foreground sẽ thử lại ở lần sync kế tiếp.
         }
     }
 
