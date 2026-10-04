@@ -7,11 +7,12 @@ struct VietnamClockLiveActivity: Widget {
         ActivityConfiguration(for: VietnamClockAttributes.self) { context in
             let theme = DynamicTheme(rawValue: context.state.themeID) ?? .vietnam
 
-            LockScreenClockView(theme: theme)
+            LockScreenClockView(theme: theme, anchor: context.state.startedAt)
                 .activityBackgroundTint(Color.black.opacity(0.92))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let theme = DynamicTheme(rawValue: context.state.themeID) ?? .vietnam
+            let anchor = context.state.startedAt
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -35,7 +36,8 @@ struct VietnamClockLiveActivity: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.center) {
-                    VietnamSystemClock(
+                    LiveClockText(
+                        anchor: anchor,
                         fontSize: 29,
                         colors: [.white, theme.accent, theme.secondary]
                     )
@@ -55,7 +57,8 @@ struct VietnamClockLiveActivity: Widget {
             } compactLeading: {
                 ThemeMotif(theme: theme, size: 22)
             } compactTrailing: {
-                VietnamSystemClock(
+                LiveClockText(
+                    anchor: anchor,
                     fontSize: 12.5,
                     colors: [.white, theme.accent, theme.secondary],
                     compact: true
@@ -69,45 +72,27 @@ struct VietnamClockLiveActivity: Widget {
     }
 }
 
-/// Uses SwiftUI's system-driven timer text rather than app/widget redraws.
-/// iOS updates this clock itself, so the seconds continue running while
-/// the app is in the background or completely closed.
-private struct VietnamSystemClock: View {
+/// The anchor is midnight in Vietnam. SwiftUI's .timer style is rendered
+/// by the system, so seconds continue ticking without app/widget refreshes.
+private struct LiveClockText: View {
+    let anchor: Date
     let fontSize: CGFloat
     let colors: [Color]
     var compact: Bool = false
 
-    private var vietnamDayInterval: ClosedRange<Date> {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")
-            ?? TimeZone(secondsFromGMT: 7 * 3600)!
-
-        let now = Date()
-        let start = calendar.startOfDay(for: now)
-        let end = calendar.date(byAdding: .day, value: 1, to: start)
-            ?? start.addingTimeInterval(86_400)
-
-        return start...end
-    }
-
     var body: some View {
-        Text(
-            timerInterval: vietnamDayInterval,
-            pauseTime: nil,
-            countsDown: false,
-            showsHours: true
-        )
-        .font(.system(size: fontSize, weight: .bold, design: .rounded))
-        .monospacedDigit()
-        .minimumScaleFactor(compact ? 0.66 : 0.78)
-        .lineLimit(1)
-        .foregroundStyle(
-            LinearGradient(
-                colors: colors,
-                startPoint: .leading,
-                endPoint: .trailing
+        Text(anchor, style: .timer)
+            .font(.system(size: fontSize, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .minimumScaleFactor(compact ? 0.62 : 0.76)
+            .lineLimit(1)
+            .foregroundStyle(
+                LinearGradient(
+                    colors: colors,
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
             )
-        )
     }
 }
 
@@ -150,22 +135,25 @@ private struct GlassBadge: View {
     let theme: DynamicTheme
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
+        HStack(spacing: 4) {
             Text("UTC+7")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(.white)
+                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .minimumScaleFactor(0.65)
+                .lineLimit(1)
 
             Text(theme.glyph)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(theme.secondary)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Color.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 6)
+        .background(Color.white.opacity(0.075), in: Capsule())
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            Capsule()
                 .strokeBorder(.white.opacity(0.16), lineWidth: 0.6)
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 
@@ -193,6 +181,7 @@ private struct ThemeEffectStrip: View {
 
 private struct LockScreenClockView: View {
     let theme: DynamicTheme
+    let anchor: Date
 
     var body: some View {
         HStack(spacing: 13) {
@@ -209,7 +198,8 @@ private struct LockScreenClockView: View {
                         .foregroundStyle(theme.accent)
                 }
 
-                VietnamSystemClock(
+                LiveClockText(
+                    anchor: anchor,
                     fontSize: 30,
                     colors: [.white, theme.accent, theme.secondary]
                 )
