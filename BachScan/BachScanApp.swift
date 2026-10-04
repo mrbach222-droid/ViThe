@@ -8,6 +8,34 @@ import CoreImage.CIFilterBuiltins
 import PDFKit
 import UniformTypeIdentifiers
 
+enum BachScanBrandAssets {
+    static let logo: UIImage? = {
+        if let url = Bundle.main.url(forResource: "BachScanLogo", withExtension: "png"),
+           let image = UIImage(contentsOfFile: url.path) {
+            return image
+        }
+        return UIImage(named: "BachScanLogo")
+    }()
+}
+
+struct BachScanBrandLogo: View {
+    var body: some View {
+        Group {
+            if let logo = BachScanBrandAssets.logo {
+                Image(uiImage: logo)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+            } else {
+                Image(systemName: "doc.viewfinder.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.teal)
+            }
+        }
+    }
+}
+
 @main
 struct BachScanApp: App {
     @State private var showSplash = true
@@ -57,10 +85,7 @@ struct BachScanSplashView: View {
                 .offset(y: -135)
 
             VStack(spacing: 22) {
-                Image("BachScanLogo")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
+                BachScanBrandLogo()
                     .frame(width: 252, height: 252)
                     .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 9)
                     .scaleEffect(appeared ? 1 : 0.90)
