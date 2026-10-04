@@ -1,0 +1,61 @@
+name: Build unsigned HenDi Local Food IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [hen-di-local-v2]
+    paths:
+      - "ViThe/**"
+      - "hendi_web/**"
+      - "trend-feed/local-food.json"
+      - "project.yml"
+      - ".github/workflows/build-hendi-local-v2.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Local Food web
+        run: |
+          node --check hendi_web/app.js
+          python3 -m json.tool trend-feed/local-food.json >/dev/null
+          grep -q "HENDI_LOCAL_DATA" hendi_web/data.js
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build device app unsigned
+        run: |
+          mkdir -p build
+          set -o pipefail
+          xcodebuild             -project HenDi.xcodeproj             -scheme HenDi             -configuration Release             -sdk iphoneos             -derivedDataPath build/DerivedData             CODE_SIGNING_ALLOWED=NO             CODE_SIGNING_REQUIRED=NO             CODE_SIGN_IDENTITY=""             build | tee build/xcodebuild.log
+
+      - name: Package IPA
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/HenDi.app"
+          test -d "$APP"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/HenDi.app
+          /usr/bin/zip -qry HenDi_LocalFood_v2_unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: HenDi-LocalFood-v2-unsigned-ipa
+          path: HenDi_LocalFood_v2_unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HenDi-LocalFood-v2-build-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
