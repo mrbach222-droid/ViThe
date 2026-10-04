@@ -77,7 +77,7 @@ private struct VietnamSystemClock: View {
     let colors: [Color]
     var compact: Bool = false
 
-    private var vietnamDayInterval: DateInterval {
+    private var vietnamDayInterval: ClosedRange<Date> {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")
             ?? TimeZone(secondsFromGMT: 7 * 3600)!
@@ -87,7 +87,7 @@ private struct VietnamSystemClock: View {
         let end = calendar.date(byAdding: .day, value: 1, to: start)
             ?? start.addingTimeInterval(86_400)
 
-        return DateInterval(start: start, end: end)
+        return start...end
     }
 
     var body: some View {
