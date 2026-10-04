@@ -1,8 +1,8 @@
-name: Build Gio Viet Nam v1.2.2 Live Clock IPA
+name: Build Gio Viet Nam v1.2.3 Live Clock Fix IPA
 
 on:
   push:
-    branches: [ gio-vietnam-dynamic-glass-v1.2.2-liveclock ]
+    branches: [ gio-vietnam-v1.2.3-liveclock-fix ]
     paths:
       - "GioVietNam/**"
       - ".github/workflows/gio-vietnam-build.yml"
@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: gio-vietnam-dynamic-glass-v1.2.2-liveclock
+          ref: gio-vietnam-v1.2.3-liveclock-fix
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -48,7 +48,7 @@ jobs:
           mkdir -p build/Payload
           cp -R build/GioVietNam.xcarchive/Products/Applications/GioVietNam.app build/Payload/
           cd build
-          zip -qry GioVietNam-v1.2.2-LiveClock-Performance-unsigned.ipa Payload
+          zip -qry GioVietNam-v1.2.3-LiveClock-Fix-unsigned.ipa Payload
 
       - name: Verify app, icon and Live Activity
         working-directory: GioVietNam
@@ -57,26 +57,26 @@ jobs:
           test -d build/Payload/GioVietNam.app
           test -f build/Payload/GioVietNam.app/Assets.car
           test -d build/Payload/GioVietNam.app/PlugIns/GioVietNamLiveActivity.appex
-          echo "Live Clock + Performance + AppIcon + Live Activity verified"
+          echo "v1.2.3 system timer + AppIcon + Live Activity verified"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GioVietNam-v1.2.2-LiveClock-Performance-unsigned
-          path: GioVietNam/build/GioVietNam-v1.2.2-LiveClock-Performance-unsigned.ipa
+          name: GioVietNam-v1.2.3-LiveClock-Fix-unsigned
+          path: GioVietNam/build/GioVietNam-v1.2.3-LiveClock-Fix-unsigned.ipa
           if-no-files-found: error
 
       - name: Publish IPA to repository
         run: |
           set -euo pipefail
           mkdir -p releases
-          cp GioVietNam/build/GioVietNam-v1.2.2-LiveClock-Performance-unsigned.ipa releases/
+          cp GioVietNam/build/GioVietNam-v1.2.3-LiveClock-Fix-unsigned.ipa releases/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add releases/GioVietNam-v1.2.2-LiveClock-Performance-unsigned.ipa
+          git add releases/GioVietNam-v1.2.3-LiveClock-Fix-unsigned.ipa
           if git diff --cached --quiet; then
             echo "IPA already published"
           else
-            git commit -m "Publish Giờ Việt Nam v1.2.2 Live Clock IPA"
-            git push origin HEAD:gio-vietnam-dynamic-glass-v1.2.2-liveclock
+            git commit -m "Publish Giờ Việt Nam v1.2.3 Live Clock Fix IPA"
+            git push origin HEAD:gio-vietnam-v1.2.3-liveclock-fix
           fi
