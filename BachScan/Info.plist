@@ -9,8 +9,8 @@
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>BachScan</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.6</string>
-  <key>CFBundleVersion</key><string>106</string>
+  <key>CFBundleShortVersionString</key><string>1.0.7</string>
+  <key>CFBundleVersion</key><string>107</string>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
   <key>LSRequiresIPhoneOS</key><true/>
   <key>MinimumOSVersion</key><string>16.0</string>
@@ -21,11 +21,7 @@
   <key>UIDeviceFamily</key><array><integer>1</integer></array>
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
-  <key>UILaunchScreen</key>
-  <dict>
-    <key>UIImageName</key><string>BachScanLogo</string>
-    <key>UIImageRespectsSafeAreaInsets</key><true/>
-  </dict>
+  <key>UILaunchScreen</key><dict/>
   <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
   <key>UIUserInterfaceStyle</key><string>Light</string>
