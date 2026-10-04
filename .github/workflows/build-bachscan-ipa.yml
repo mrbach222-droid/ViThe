@@ -29,8 +29,8 @@ jobs:
           test -s BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
           test -s BachScan/BachScanLogo.png
           echo "40cb7e9d121b2c236dc96ed98c2368832b367e7aa160a2361edecebc667833a2  BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" | shasum -a 256 -c -
-          echo "40cb7e9d121b2c236dc96ed98c2368832b367e7aa160a2361edecebc667833a2  BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png" | shasum -a 256 -c -
-          echo "40cb7e9d121b2c236dc96ed98c2368832b367e7aa160a2361edecebc667833a2  BachScan/BachScanLogo.png" | shasum -a 256 -c -
+          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png" | shasum -a 256 -c -
+          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  BachScan/BachScanLogo.png" | shasum -a 256 -c -
 
       - name: Generate Xcode project
         run: xcodegen generate --spec bachscan.yml
@@ -57,17 +57,17 @@ jobs:
           test -s "$APP/Assets.car"
           cp BachScan/BachScanLogo.png "$APP/BachScanLogo.png"
           test -s "$APP/BachScanLogo.png"
-          echo "40cb7e9d121b2c236dc96ed98c2368832b367e7aa160a2361edecebc667833a2  $APP/BachScanLogo.png" | shasum -a 256 -c -
+          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  $APP/BachScanLogo.png" | shasum -a 256 -c -
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP" Payload/BachScan.app
-          /usr/bin/zip -qry BachScan_v1.0.6_unsigned.ipa Payload
+          /usr/bin/zip -qry BachScan_v1.0.7_unsigned.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: BachScan-v1.0.6-unsigned-ipa
-          path: BachScan_v1.0.6_unsigned.ipa
+          name: BachScan-v1.0.7-unsigned-ipa
+          path: BachScan_v1.0.7_unsigned.ipa
           if-no-files-found: error
           retention-days: 30
 
