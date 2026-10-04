@@ -35,17 +35,10 @@ struct VietnamClockLiveActivity: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.center) {
-                    Text(.currentDate, format: VietnamTimeFormat.clock)
-                        .font(.system(size: 29, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.white, theme.accent, theme.secondary],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                    VietnamSystemClock(
+                        fontSize: 29,
+                        colors: [.white, theme.accent, theme.secondary]
+                    )
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
@@ -62,24 +55,59 @@ struct VietnamClockLiveActivity: Widget {
             } compactLeading: {
                 ThemeMotif(theme: theme, size: 22)
             } compactTrailing: {
-                Text(.currentDate, format: VietnamTimeFormat.clock)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.70)
-                    .lineLimit(1)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.white, theme.accent, theme.secondary],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(minWidth: 59, alignment: .trailing)
+                VietnamSystemClock(
+                    fontSize: 12.5,
+                    colors: [.white, theme.accent, theme.secondary],
+                    compact: true
+                )
+                .frame(minWidth: 64, alignment: .trailing)
             } minimal: {
                 ThemeMotif(theme: theme, size: 20)
             }
             .keylineTint(theme.accent)
         }
+    }
+}
+
+/// Uses SwiftUI's system-driven timer text rather than app/widget redraws.
+/// iOS updates this clock itself, so the seconds continue running while
+/// the app is in the background or completely closed.
+private struct VietnamSystemClock: View {
+    let fontSize: CGFloat
+    let colors: [Color]
+    var compact: Bool = false
+
+    private var vietnamDayInterval: DateInterval {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Ho_Chi_Minh")
+            ?? TimeZone(secondsFromGMT: 7 * 3600)!
+
+        let now = Date()
+        let start = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 1, to: start)
+            ?? start.addingTimeInterval(86_400)
+
+        return DateInterval(start: start, end: end)
+    }
+
+    var body: some View {
+        Text(
+            timerInterval: vietnamDayInterval,
+            pauseTime: nil,
+            countsDown: false,
+            showsHours: true
+        )
+        .font(.system(size: fontSize, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .minimumScaleFactor(compact ? 0.66 : 0.78)
+        .lineLimit(1)
+        .foregroundStyle(
+            LinearGradient(
+                colors: colors,
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
     }
 }
 
@@ -181,16 +209,10 @@ private struct LockScreenClockView: View {
                         .foregroundStyle(theme.accent)
                 }
 
-                Text(.currentDate, format: VietnamTimeFormat.clock)
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.white, theme.accent, theme.secondary],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                VietnamSystemClock(
+                    fontSize: 30,
+                    colors: [.white, theme.accent, theme.secondary]
+                )
 
                 Text(.currentDate, format: VietnamTimeFormat.date)
                     .font(.caption.weight(.medium))
