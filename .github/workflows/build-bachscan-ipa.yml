@@ -63,13 +63,13 @@ B64
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP" Payload/BachScan.app
-          /usr/bin/zip -qry BachScan_v1.0.4_unsigned.ipa Payload
+          /usr/bin/zip -qry BachScan_v1.0.5_unsigned.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: BachScan-v1.0.4-unsigned-ipa
-          path: BachScan_v1.0.4_unsigned.ipa
+          name: BachScan-v1.0.5-unsigned-ipa
+          path: BachScan_v1.0.5_unsigned.ipa
           if-no-files-found: error
           retention-days: 30
 
