@@ -1,35 +1,33 @@
 (() => {
-  const D = window.HENDI_DATA;
+  let D = window.HENDI_LOCAL_DATA || {provinces:[],meals:{},tags:{},sourcePolicy:[],venues:[]};
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
-  const byId = id => D.venues.find(v => v.id === id);
-  const planById = id => D.plans.find(p => p.id === id);
-  const money = n => new Intl.NumberFormat("vi-VN").format(Math.round(n)) + "đ";
-  const budgetText = p => money(p.budgetMin) + " – " + money(p.budgetMax);
-  const spendText = v => v.spend ? money(v.spend[0]) + " – " + money(v.spend[1]) : "Kiểm tra giá";
   const uid = p => p + "-" + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  const money = n => new Intl.NumberFormat("vi-VN").format(Math.round(Number(n)||0)) + "đ";
+  const norm = s => String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/đ/g,"d");
+  const DEFAULT_STATE = {version:2,savedVenueIds:[],visitedVenueIds:[],customPlaces:[],settings:{}};
 
-  const DEFAULT_STATE = {
-    version:1, favoritePlanIds:[], customPlaces:[], customPlans:[], appointments:[], history:[],
-    settings:{remindersEnabled:true,defaultReminderMinutes:120,theme:"glass"}
-  };
   let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
-  let activeCategory = "all";
-  let libraryCategory = "all";
-  let currentPlan = null;
+  let activeMeal = "all";
+  let activeQuick = "all";
+  let savedTab = "want";
+  let radiusKm = 3;
+  let currentLocation = null;
+  let currentVenue = null;
   let pendingCoords = null;
   let toastTimer = null;
+  let remoteFeed = false;
 
   const Native = window.Native = {
     pending:new Map(),
     call(action,data=null){
       if (window.webkit?.messageHandlers?.hendi) {
         return new Promise((resolve,reject) => {
-          const id = uid("n");
+          const id=uid("n");
           this.pending.set(id,{resolve,reject});
           window.webkit.messageHandlers.hendi.postMessage({id,action,data});
-          setTimeout(() => {
-            if (!this.pending.has(id)) return;
+          setTimeout(()=>{
+            if(!this.pending.has(id)) return;
             this.pending.delete(id);
             reject(new Error("Native timeout"));
           },12000);
@@ -38,17 +36,17 @@
       return fallback(action,data);
     },
     receive(payload){
-      const p = this.pending.get(payload.id);
-      if (!p) return;
+      const p=this.pending.get(payload.id);
+      if(!p) return;
       this.pending.delete(payload.id);
-      payload.ok ? p.resolve(payload.data) : p.reject(new Error(payload.error || "Native error"));
+      payload.ok ? p.resolve(payload.data) : p.reject(new Error(payload.error||"Native error"));
     }
   };
 
   function fallback(action,data){
     if(action==="load"){
-      try { return Promise.resolve(JSON.parse(localStorage.getItem("hendi.state")) || DEFAULT_STATE); }
-      catch(_){ return Promise.resolve(DEFAULT_STATE); }
+      try{return Promise.resolve(JSON.parse(localStorage.getItem("hendi.state"))||DEFAULT_STATE);}
+      catch(_){return Promise.resolve(DEFAULT_STATE);}
     }
     if(action==="save"){
       localStorage.setItem("hendi.state",JSON.stringify(data));
@@ -57,391 +55,431 @@
     if(action==="haptic") return Promise.resolve({fired:true});
     if(action==="getLocation"){
       return new Promise((resolve,reject)=>{
-        if(!navigator.geolocation) return reject(new Error("Trình duyệt không hỗ trợ vị trí."));
+        if(!navigator.geolocation) return reject(new Error("Thiết bị không hỗ trợ vị trí."));
         navigator.geolocation.getCurrentPosition(
           p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy}),
           e=>reject(new Error(e.message)),
-          {enableHighAccuracy:true,timeout:3000,maximumAge:20000}
+          {enableHighAccuracy:true,timeout:5000,maximumAge:15000}
         );
       });
     }
     if(action==="openMap"){
-      const q = data?.lat != null && data?.lon != null ? `${data.lat},${data.lon}` : data?.address || "";
+      const q=data?.lat!=null&&data?.lon!=null ? `${data.lat},${data.lon}` : [data?.name,data?.address].filter(Boolean).join(", ");
       window.open("https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q),"_blank");
       return Promise.resolve({opened:true});
     }
     if(action==="share"){
       if(navigator.share) return navigator.share({text:data?.text||""}).then(()=>({opened:true}));
       navigator.clipboard?.writeText(data?.text||"");
-      toast("Đã sao chép nội dung chia sẻ.");
       return Promise.resolve({opened:true});
     }
     if(action==="export"){
-      const blob = new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
-      const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="HenDi_SaoLuu.json"; a.click();
+      const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+      const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="HenDi_LocalFood_Backup.json";a.click();
       return Promise.resolve({opened:true});
     }
-    if(["enableNotifications","notificationStatus","syncNotifications","testNotification"].includes(action))
-      return Promise.resolve({granted:false,scheduled:0});
     return Promise.reject(new Error("Không hỗ trợ "+action));
   }
 
-  async function load(){
-    try {
-      const loaded = await Native.call("load");
-      state = {...DEFAULT_STATE,...loaded,settings:{...DEFAULT_STATE.settings,...(loaded.settings||{})}};
-      state.favoritePlanIds = Array.isArray(state.favoritePlanIds) ? state.favoritePlanIds : [];
-      state.customPlaces = Array.isArray(state.customPlaces) ? state.customPlaces : [];
-      state.appointments = Array.isArray(state.appointments) ? state.appointments : [];
-    } catch(e) { console.warn(e); }
+  async function boot(){
+    try{
+      const loaded=await Native.call("load");
+      state={
+        ...DEFAULT_STATE,
+        ...loaded,
+        version:2,
+        savedVenueIds:Array.isArray(loaded?.savedVenueIds)?loaded.savedVenueIds:[],
+        visitedVenueIds:Array.isArray(loaded?.visitedVenueIds)?loaded.visitedVenueIds:[],
+        customPlaces:Array.isArray(loaded?.customPlaces)?loaded.customPlaces:[]
+      };
+    }catch(e){console.warn(e);}
     renderAll();
+    loadRemoteFeed();
   }
 
-  async function save(){
-    try { await Native.call("save",state); }
-    catch(e){ console.warn(e); toast("Chưa lưu được dữ liệu."); }
+  async function loadRemoteFeed(){
+    const controller=new AbortController();
+    const t=setTimeout(()=>controller.abort(),2800);
+    try{
+      const url="https://raw.githubusercontent.com/mrbach222-droid/ViThe/hen-di-local-v2/trend-feed/local-food.json?ts="+Date.now();
+      const r=await fetch(url,{cache:"no-store",signal:controller.signal});
+      if(!r.ok) throw new Error("feed "+r.status);
+      const next=await r.json();
+      if(!next||!Array.isArray(next.venues)||!next.venues.length) throw new Error("feed invalid");
+      D=next;remoteFeed=true;renderAll();
+    }catch(e){
+      console.warn("Local food feed fallback:",e);
+      remoteFeed=false;renderFeedStatus();
+    }finally{clearTimeout(t);}
   }
 
+  function save(){
+    return Native.call("save",state).catch(e=>{console.warn(e);toast("Chưa lưu được dữ liệu.");});
+  }
   function toast(text){
-    const el=$("#toast"); el.textContent=text; el.classList.add("show");
-    clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("show"),2100);
+    const el=$("#toast");if(!el)return;
+    el.textContent=text;el.classList.add("show");
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2100);
   }
+  function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+  function spendText(v){
+    const a=v.spend||[0,0];
+    if(!a[0]&&!a[1]) return "Chưa rõ giá";
+    if(a[0]===a[1]) return money(a[0]);
+    return money(a[0])+" – "+money(a[1]);
+  }
+  function haversine(a,b){
+    if(!a||!b||!Number.isFinite(Number(a.lat))||!Number.isFinite(Number(a.lon))||!Number.isFinite(Number(b.lat))||!Number.isFinite(Number(b.lon))) return Infinity;
+    const R=6371,toRad=x=>x*Math.PI/180;
+    const dLat=toRad(Number(b.lat)-Number(a.lat)),dLon=toRad(Number(b.lon)-Number(a.lon));
+    const s=Math.sin(dLat/2)**2+Math.cos(toRad(Number(a.lat)))*Math.cos(toRad(Number(b.lat)))*Math.sin(dLon/2)**2;
+    return R*2*Math.atan2(Math.sqrt(s),Math.sqrt(1-s));
+  }
+
+  function customAsVenue(x){
+    return {
+      ...x,
+      id:x.id,
+      name:x.name,
+      province:x.province||"Quán của tôi",
+      locality:x.locality||"Tự lưu",
+      area:x.area||"",
+      dish:x.dish||"Món local",
+      spend:x.spend||[x.price||0,x.price||0],
+      tags:["local"],
+      meals:["all"],
+      localScore:100,
+      years:"Bạn tự lưu",
+      verification:"personal",
+      sources:[{platform:"Của tôi"}],
+      isCustom:true
+    };
+  }
+  function allVenues(){
+    return [...(D.venues||[]),...state.customPlaces.map(customAsVenue)];
+  }
+  function venueById(id){return allVenues().find(v=>v.id===id);}
+  function isSaved(id){return state.savedVenueIds.includes(id);}
+  function isVisited(id){return state.visitedVenueIds.includes(id);}
 
   function renderAll(){
-    renderCategoryChips();
-    renderAreaOptions();
+    renderProvinceOptions();
+    renderMeals();
     renderDiscover();
-    renderCategoryGrid();
-    renderLibrary();
+    renderNear();
     renderSaved();
-    renderAppointments();
-    renderNextDate();
-    $("#checkedDate").textContent=D.checked;
+    renderProfile();
+    renderFeedStatus();
   }
 
-  function renderCategoryChips(){
-    const items=[["all","✨","Tất cả"],...Object.entries(D.categories).map(([k,v])=>[k,v.emoji,v.name])];
-    $("#categoryChips").innerHTML=items.map(([k,e,n])=>
-      `<button class="chip ${activeCategory===k?"active":""}" data-category="${k}">${e} ${n}</button>`
-    ).join("");
+  function renderProvinceOptions(){
+    const sel=$("#provinceFilter");if(!sel)return;
+    const keep=sel.value||"all";
+    sel.innerHTML='<option value="all">Toàn Việt Nam</option>'+(D.provinces||[]).map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
+    sel.value=[...sel.options].some(o=>o.value===keep)?keep:"all";
+  }
+  function renderMeals(){
+    const box=$("#mealChips");if(!box)return;
+    box.innerHTML=Object.entries(D.meals||{}).map(([k,v])=>`<button class="meal-chip ${activeMeal===k?"active":""}" data-meal="${k}">${v.emoji} ${esc(v.name)}</button>`).join("");
   }
 
-  function renderAreaOptions(){
-    const select=$("#areaFilter");
-    if(select.dataset.ready) return;
-    const areas=[...new Set(D.plans.map(p=>p.area))].sort((a,b)=>a.localeCompare(b,"vi"));
-    select.innerHTML='<option value="all">Tất cả</option>'+areas.map(a=>`<option>${a}</option>`).join("");
-    select.dataset.ready="1";
-  }
-
-  function filteredPlans(){
-    const cap=$("#budgetFilter")?.value || "all";
-    const area=$("#areaFilter")?.value || "all";
-    return D.plans.filter(p=>{
-      if(activeCategory!=="all" && p.category!==activeCategory) return false;
-      if(area!=="all" && p.area!==area) return false;
-      if(cap!=="all" && p.budgetMin>Number(cap)) return false;
+  function filteredVenues(){
+    const q=norm($("#searchInput")?.value||"");
+    const province=$("#provinceFilter")?.value||"all";
+    const cap=$("#priceFilter")?.value||"all";
+    return allVenues().filter(v=>{
+      if(province!=="all"&&v.province!==province) return false;
+      if(activeMeal!=="all"&&!(v.meals||[]).includes(activeMeal)) return false;
+      if(cap!=="all"&&Number(v.spend?.[0]||0)>Number(cap)) return false;
+      if(activeQuick!=="all"){
+        if(activeQuick==="cheap"&&Number(v.spend?.[0]||Infinity)>50000) return false;
+        else if(activeQuick!=="cheap"&&!(v.tags||[]).includes(activeQuick)) return false;
+      }
+      if(q){
+        const hay=norm([v.name,v.dish,v.province,v.locality,v.area,v.address,v.note,(v.tags||[]).join(" ")].join(" "));
+        if(!hay.includes(q)) return false;
+      }
       return true;
-    });
+    }).sort((a,b)=>(b.localScore||0)-(a.localScore||0));
   }
 
   function renderDiscover(){
-    const list=filteredPlans();
-    $("#resultCount").textContent=list.length+" plan";
-    $("#resultTitle").textContent=activeCategory==="all" ? "Plan hợp với bạn" : D.categories[activeCategory].name;
-    $("#discoverPlans").innerHTML=list.length ? list.map(planCard).join("") : '<div class="empty">Chưa có Plan khớp bộ lọc. Thử tăng ngân sách hoặc đổi khu vực.</div>';
+    const list=filteredVenues();
+    $("#discoverCount").textContent=list.length+" điểm";
+    const province=$("#provinceFilter")?.value||"all";
+    $("#discoverTitle").textContent=province==="all"?"Dân địa phương mách":province+" ăn gì?";
+    $("#discoverList").innerHTML=list.length?list.map(venueCard).join(""):'<div class="empty">Chưa có quán khớp bộ lọc. Hãy thử bỏ bớt điều kiện hoặc thêm một quán local bạn biết.</div>';
+    $("#clearSearchBtn").classList.toggle("hidden",!($("#searchInput")?.value||""));
   }
 
-  function planCard(p){
-    const c=D.categories[p.category];
-    const names=p.stops.map(id=>byId(id)?.name).filter(Boolean);
-    const fav=state.favoritePlanIds.includes(p.id);
-    return `<article class="plan-card" data-open-plan="${p.id}">
-      <div class="plan-top">
-        <div class="plan-emoji">${c.emoji}</div>
-        <div class="plan-main"><div class="plan-title">${esc(p.title)}</div><div class="plan-meta">${esc(p.area)} · ${esc(p.duration)} · ${p.rainy?"☔ đi mưa được":"☀️ ưu tiên trời khô"}</div></div>
-        <div class="price">${money(p.budgetMin)}+</div>
+  function venueCard(v,opts={}){
+    const tags=(v.tags||[]).slice(0,3).map(k=>{
+      const t=D.tags?.[k];return t?`<span>${t.emoji} ${esc(t.name)}</span>`:"";
+    }).join("");
+    const distance=Number.isFinite(opts.distance)?`<b class="distance">${opts.distance<1?Math.round(opts.distance*1000)+" m":opts.distance.toFixed(1)+" km"}</b>`:"";
+    const status=v.verification==="personal"?"Của tôi":v.verification==="cross"?"Đã đối chiếu":"Lead local";
+    return `<article class="venue-card" data-open-venue="${esc(v.id)}">
+      <div class="venue-top">
+        <div class="score-ring"><b>${Math.round(v.localScore||0)}</b><small>LOCAL</small></div>
+        <div class="venue-main">
+          <div class="venue-name">${esc(v.name)}</div>
+          <div class="venue-loc">📍 ${esc([v.locality,v.area].filter(Boolean).join(" · ")||v.province)}</div>
+        </div>
+        ${distance||`<b class="price-mini">${v.spend?.[0]?money(v.spend[0]).replace("đ","")+"+":""}</b>`}
       </div>
-      <div class="route">${names.slice(0,3).map((n,i)=>`${i?'<i>→</i>':''}<span>${esc(n)}</span>`).join("")}</div>
-      <div class="card-foot"><span class="vibe">${esc(p.vibe)}</span><button class="heart" data-fav="${p.id}">${fav?"♥":"♡"}</button></div>
+      <div class="dish-line"><b>${esc(v.dish||"Món local")}</b><span>${esc(v.years||"")}</span></div>
+      <div class="tag-row">${tags}</div>
+      <div class="venue-foot">
+        <span class="verify ${v.verification||"community"}">● ${status}</span>
+        <div>
+          <button class="heart-mini" data-save-venue="${esc(v.id)}">${isSaved(v.id)?"♥":"♡"}</button>
+          <button class="check-mini ${isVisited(v.id)?"done":""}" data-visited-venue="${esc(v.id)}">✓</button>
+        </div>
+      </div>
     </article>`;
   }
 
-  function renderCategoryGrid(){
-    $("#categoryGrid").innerHTML=Object.entries(D.categories).map(([key,c])=>{
-      const count=D.plans.filter(p=>p.category===key).length;
-      return `<button class="category-card" data-library-category="${key}">
-        <span class="big-emoji">${c.emoji}</span><b>${esc(c.name)}</b><small>${count} Plan có sẵn</small>
-      </button>`;
-    }).join("");
-  }
-
-  function renderLibrary(){
-    const list=libraryCategory==="all" ? D.plans : D.plans.filter(p=>p.category===libraryCategory);
-    $("#allPlans").innerHTML=list.map(planCard).join("");
+  function renderNear(){
+    const listEl=$("#nearList"),status=$("#nearStatus");
+    if(!currentLocation){
+      status.textContent="Cho phép vị trí để xếp quán theo khoảng cách.";
+      $("#nearCount").textContent="";
+      listEl.innerHTML='<div class="empty">Bấm “Lấy vị trí hiện tại” để tìm quán local gần bạn.</div>';
+      return;
+    }
+    const list=allVenues().map(v=>({v,d:haversine(currentLocation,v)}))
+      .filter(x=>Number.isFinite(x.d)&&x.d<=radiusKm)
+      .sort((a,b)=>a.d-b.d);
+    status.textContent=`Đã lấy vị trí • độ chính xác ±${Math.round(currentLocation.accuracy||0)}m`;
+    $("#nearCount").textContent=list.length+" điểm";
+    listEl.innerHTML=list.length?list.map(x=>venueCard(x.v,{distance:x.d})).join(""):`<div class="empty">Chưa có điểm đã gắn tọa độ trong ${radiusKm} km. Thử tăng bán kính hoặc thêm quán local bạn biết.</div>`;
   }
 
   function renderSaved(){
-    const favs=state.favoritePlanIds.map(planById).filter(Boolean);
-    $("#savedPlans").innerHTML=favs.length ? favs.map(planCard).join("") : '<div class="empty">Chưa lưu Plan nào. Bấm ♡ ở một Plan để giữ lại.</div>';
-    $("#customPlaces").innerHTML=state.customPlaces.length ? state.customPlaces.map(customPlaceCard).join("") : '<div class="empty">Chưa có địa điểm riêng. Bấm “＋ Địa điểm” để thêm.</div>';
+    let list=[],title="";
+    if(savedTab==="want"){list=state.savedVenueIds.map(venueById).filter(Boolean);title="Quán muốn thử";}
+    else if(savedTab==="visited"){list=state.visitedVenueIds.map(venueById).filter(Boolean);title="Quán đã ăn";}
+    else {list=state.customPlaces.map(customAsVenue);title="Quán của tôi";}
+    $("#savedTitle").textContent=title;
+    $("#savedCount").textContent=list.length+" quán";
+    $("#savedList").innerHTML=list.length?list.map(venueCard).join(""):'<div class="empty">Chưa có gì ở đây.</div>';
+    $$(".saved-tab").forEach(b=>b.classList.toggle("active",b.dataset.savedTab===savedTab));
   }
 
-  function customPlaceCard(v){
-    const coord=v.lat!=null && v.lon!=null ? `📍 ${v.lat.toFixed(6)}, ${v.lon.toFixed(6)}` : "📍 Chưa lưu tọa độ";
-    return `<article class="place-card" data-custom-place="${v.id}">
-      <h4>${esc(v.name)}</h4><p>${esc(v.address)}<br>${coord}${v.note?'<br>'+esc(v.note):''}</p>
-      <div class="place-actions">
-        <button class="small-btn" data-map-custom="${v.id}">🧭 Chỉ đường</button>
-        <button class="small-btn" data-share-custom="${v.id}">↗ Chia sẻ</button>
-        <button class="small-btn" data-delete-custom="${v.id}">Xóa</button>
+  function renderProfile(){
+    $("#statSaved").textContent=state.savedVenueIds.length;
+    $("#statVisited").textContent=state.visitedVenueIds.length;
+    const provinces=new Set(state.visitedVenueIds.map(venueById).filter(Boolean).map(v=>v.province));
+    $("#statProvinces").textContent=provinces.size;
+    $("#sourceCloud").innerHTML=(D.sourcePolicy||[]).map(x=>`<span>${esc(x)}</span>`).join("");
+    $("#dataVersion").textContent=D.version||"local";
+    $("#checkedDate").textContent=D.checked||"—";
+  }
+  function renderFeedStatus(){
+    const el=$("#feedStatus");if(!el)return;
+    el.textContent=remoteFeed?"● Feed online":"● Dữ liệu trong máy";
+    el.classList.toggle("online",remoteFeed);
+  }
+
+  function openVenue(id){
+    const v=venueById(id);if(!v)return;
+    currentVenue=v;
+    $("#venueArea").textContent=[v.province,v.locality,v.area].filter(Boolean).join(" • ");
+    $("#venueName").textContent=v.name;
+    const tagHtml=(v.tags||[]).map(k=>{const t=D.tags?.[k];return t?`<span>${t.emoji} ${esc(t.name)}</span>`:"";}).join("");
+    const sourceHtml=(v.sources||[]).map(s=>`<li><b>${esc(s.platform)}</b>${s.note?" — "+esc(s.note):""}</li>`).join("");
+    $("#venueBody").innerHTML=`
+      <div class="detail-score">
+        <div><b>${Math.round(v.localScore||0)}/100</b><span>Điểm Local</span></div>
+        <div><b>${esc(v.years||"—")}</b><span>Độ lâu năm</span></div>
+        <div><b>${spendText(v)}</b><span>Giá tham khảo</span></div>
       </div>
-    </article>`;
-  }
-
-  function renderAppointments(){
-    const now=Date.now();
-    const list=state.appointments.filter(a=>new Date(a.startAt).getTime()>now).sort((a,b)=>new Date(a.startAt)-new Date(b.startAt));
-    $("#appointmentList").innerHTML=list.length ? list.map(a=>{
-      const d=new Date(a.startAt);
-      return `<article class="appointment-card" data-appointment="${a.id}">
-        <h4>${esc(a.title)}</h4><p>${formatDate(d)} · ${a.reminderEnabled!==false?"🔔 Có nhắc":"Tắt nhắc"}</p>
-        <div class="place-actions"><button class="small-btn" data-open-plan="${a.planId}">Mở Plan</button><button class="small-btn" data-delete-appointment="${a.id}">Hủy lịch</button></div>
-      </article>`;
-    }).join("") : '<div class="empty">Chưa có lịch hẹn sắp tới.</div>';
-  }
-
-  function renderNextDate(){
-    const now=Date.now();
-    const a=state.appointments.filter(x=>new Date(x.startAt).getTime()>now).sort((x,y)=>new Date(x.startAt)-new Date(y.startAt))[0];
-    const card=$("#nextDateCard");
-    if(!a){ card.classList.add("hidden"); return; }
-    card.classList.remove("hidden");
-    card.innerHTML=`<span class="eyebrow">LỊCH GẦN NHẤT</span><b>${esc(a.title)}</b><small>${formatDate(new Date(a.startAt))} · Bấm để mở Plan</small>`;
-    card.dataset.openPlan=a.planId;
-  }
-
-  function openPlan(id){
-    const p=planById(id); if(!p) return;
-    currentPlan=p;
-    const c=D.categories[p.category];
-    $("#planCategory").textContent=c.emoji+" "+c.name;
-    $("#planTitle").textContent=p.title;
-    const fav=state.favoritePlanIds.includes(p.id);
-    $("#favoritePlanBtn").textContent=fav?"♥ Đã lưu":"♡ Lưu Plan";
-    const stopHtml=p.stops.map((id,i)=>{
-      const v=byId(id); if(!v) return "";
-      const rating=v.rating ? `<span>★ ${v.rating}${v.reviews?" · "+new Intl.NumberFormat("vi-VN").format(v.reviews)+" đánh giá":""}</span>` : "";
-      return `<div class="stop">
-        <div class="stop-index">${i+1}</div>
-        <div class="stop-card">
-          <h4>${esc(v.name)}</h4><p>${esc(v.address)}</p>
-          <div class="stop-meta"><span>${esc(v.type)}</span><span>💰 ${spendText(v)}</span>${rating}</div>
-          <div class="stop-actions"><button class="small-btn" data-map-venue="${v.id}">🧭 Chỉ đường</button><button class="small-btn" data-share-venue="${v.id}">↗ Chia sẻ</button></div>
-        </div>
+      <div class="detail-block"><span class="eyebrow">MÓN NÊN GỌI</span><h3>${esc(v.dish||"Món local")}</h3></div>
+      <div class="detail-block"><span class="eyebrow">ĐỊA CHỈ</span><p>${esc(v.address||[v.area,v.locality,v.province].filter(Boolean).join(", "))}</p></div>
+      <div class="tag-row big">${tagHtml}</div>
+      <div class="local-note"><b>Vì sao được gợi ý?</b><p>${esc(v.note||"Được lưu vì có tín hiệu local.")}</p></div>
+      <div class="sources"><b>Nguồn tín hiệu</b><ul>${sourceHtml||"<li>Chưa gắn nguồn công khai.</li>"}</ul></div>
+      <div class="inline-actions">
+        <button class="small-btn" data-share-current>↗ Chia sẻ</button>
+        ${v.isCustom?'<button class="small-btn danger" data-delete-current>Xóa quán</button>':""}
       </div>`;
-    }).join("");
-    $("#planBody").innerHTML=`
-      <div class="plan-summary"><span>💰 ${budgetText(p)}</span><span>⏱ ${esc(p.duration)}</span><span>📍 ${esc(p.area)}</span></div>
-      <div class="timeline">${stopHtml}</div>
-      <div class="plan-note"><b>${esc(p.vibe)}</b><br>${esc(p.note)}
-        ${p.rainy?"":"<br><br>☔ Plan này có điểm ngoài trời; nếu mưa có thể chuyển sang Plan indoor cùng nhóm."}
-      </div>
-      <div class="place-actions">
-        <button class="small-btn" id="sharePlanBtn">↗ Chia sẻ Plan</button>
-        <button class="small-btn" id="anotherPlanBtn">🔄 Plan khác</button>
-        ${p.rainy?"":'<button class="small-btn" id="rainPlanBtn">☔ Plan mưa</button>'}
-      </div>`;
-    openDialog("planDialog");
+    updateVenueButtons();
+    openDialog("venueDialog");
+  }
+  function updateVenueButtons(){
+    if(!currentVenue)return;
+    $("#venueSaveBtn").textContent=isSaved(currentVenue.id)?"♥ Đã lưu":"♡ Muốn thử";
+    $("#venueVisitedBtn").textContent=isVisited(currentVenue.id)?"✓ Đã ăn":"✓ Đã ăn";
+    $("#venueVisitedBtn").classList.toggle("done",isVisited(currentVenue.id));
   }
 
-  function favorite(id){
-    const i=state.favoritePlanIds.indexOf(id);
-    if(i>=0) state.favoritePlanIds.splice(i,1); else state.favoritePlanIds.unshift(id);
-    save(); renderDiscover(); renderLibrary(); renderSaved();
-    if(currentPlan?.id===id) $("#favoritePlanBtn").textContent=state.favoritePlanIds.includes(id)?"♥ Đã lưu":"♡ Lưu Plan";
-  }
-
-  function shareVenue(v){
-    const q=v.lat!=null&&v.lon!=null ? v.lat+","+v.lon : v.address;
-    const url="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(q);
-    Native.call("share",{text:`📍 ${v.name}\n${v.address}\n${url}`}).catch(e=>toast(e.message));
-  }
-
-  function shareCurrentPlan(){
-    if(!currentPlan) return;
-    const c=D.categories[currentPlan.category];
-    const lines=currentPlan.stops.map((id,i)=>{const v=byId(id);return `${i+1}. ${v?.name||""} — ${v?.address||""}`;});
-    Native.call("share",{text:`${c.emoji} ${currentPlan.title}\n💰 ${budgetText(currentPlan)} · ⏱ ${currentPlan.duration}\n\n${lines.join("\n")}`}).catch(e=>toast(e.message));
-  }
-
-  function openMap(v){ Native.call("openMap",{name:v.name,address:v.address,lat:v.lat,lon:v.lon}).catch(e=>toast(e.message)); }
-
-  function anotherPlan(rainOnly=false){
-    if(!currentPlan) return;
-    const pool=D.plans.filter(p=>p.category===currentPlan.category && p.id!==currentPlan.id && (!rainOnly || p.rainy));
-    if(!pool.length) return;
-    openPlan(pool[Math.floor(Math.random()*pool.length)].id);
-  }
-
-  function roulette(){
-    const pool=filteredPlans();
-    if(!pool.length) return toast("Bộ lọc hiện tại chưa có Plan.");
-    const p=pool[Math.floor(Math.random()*pool.length)];
+  async function toggleSaved(id){
+    const i=state.savedVenueIds.indexOf(id);
+    if(i>=0) state.savedVenueIds.splice(i,1); else state.savedVenueIds.unshift(id);
+    await save();renderDiscover();renderNear();renderSaved();renderProfile();updateVenueButtons();
     Native.call("haptic",{style:"soft"}).catch(()=>{});
-    openPlan(p.id);
+  }
+  async function toggleVisited(id){
+    const i=state.visitedVenueIds.indexOf(id);
+    if(i>=0) state.visitedVenueIds.splice(i,1);
+    else{
+      state.visitedVenueIds.unshift(id);
+      state.savedVenueIds=state.savedVenueIds.filter(x=>x!==id);
+    }
+    await save();renderDiscover();renderNear();renderSaved();renderProfile();updateVenueButtons();
+    Native.call("haptic",{style:"medium"}).catch(()=>{});
   }
 
-  function openSchedule(){
-    if(!currentPlan) return;
-    $("#scheduleTitle").textContent=currentPlan.title;
-    const d=new Date(); d.setDate(d.getDate()+1); d.setHours(19,0,0,0);
-    $("#startAtInput").value=localInput(d);
-    closeDialog("planDialog");
-    openDialog("scheduleDialog");
+  function openMap(v){
+    Native.call("openMap",{name:v.name,address:v.address,lat:v.lat,lon:v.lon}).catch(e=>toast(e.message));
+  }
+  function shareVenue(v){
+    const text=`🍜 ${v.name}\n⭐ Local ${Math.round(v.localScore||0)}/100 · 💰 ${spendText(v)}\n🍽 ${v.dish||""}\n📍 ${v.address||[v.area,v.locality,v.province].filter(Boolean).join(", ")}\n\nGợi ý từ Hẹn Đi • Local Food`;
+    Native.call("share",{text}).catch(e=>toast(e.message));
   }
 
-  async function scheduleSubmit(e){
-    e.preventDefault(); if(!currentPlan) return;
-    const raw=$("#startAtInput").value;
-    if(!raw) return;
-    const start=new Date(raw);
-    if(start.getTime()<=Date.now()) return toast("Hãy chọn thời gian trong tương lai.");
-    const mins=$("#reminderInput").value.split(",").map(Number).filter(Number.isFinite);
-    state.appointments.push({
-      id:uid("appt"),planId:currentPlan.id,title:currentPlan.title,startAt:start.toISOString(),
-      reminderMinutes:mins,reminderEnabled:true
+  async function captureLocation(goNear=false){
+    const buttons=[$("#nearLocationBtn"),$("#topLocationBtn"),$("#heroNearBtn"),$("#locationBtn")].filter(Boolean);
+    buttons.forEach(b=>b.disabled=true);
+    if($("#coordsText")&&$("#placeDialog")?.open) $("#coordsText").textContent="Đang lấy vị trí...";
+    try{
+      const loc=await Native.call("getLocation");
+      currentLocation={lat:Number(loc.lat),lon:Number(loc.lon),accuracy:Number(loc.accuracy||0)};
+      if($("#placeDialog")?.open){
+        pendingCoords={...currentLocation};
+        $("#coordsText").textContent=`${pendingCoords.lat.toFixed(6)}, ${pendingCoords.lon.toFixed(6)} · ±${Math.round(pendingCoords.accuracy)}m`;
+      }
+      renderNear();
+      if(goNear) switchTab("near");
+      toast("Đã lấy vị trí hiện tại.");
+    }catch(e){toast("Không lấy được vị trí: "+e.message);}
+    finally{buttons.forEach(b=>b.disabled=false);}
+  }
+
+  function spinRandom(){
+    const cap=$("#randomPrice").value;
+    const type=$("#randomType").value;
+    let pool=allVenues().filter(v=>{
+      if(cap!=="all"&&Number(v.spend?.[0]||0)>Number(cap)) return false;
+      if(type!=="all"&&!(v.tags||[]).includes(type)) return false;
+      return true;
     });
-    await save();
-    try { await Native.call("enableNotifications"); await Native.call("syncNotifications"); } catch(_){}
-    closeDialog("scheduleDialog"); renderAppointments(); renderNextDate(); toast("Đã lưu lịch hẹn và lịch nhắc.");
+    if(currentLocation){
+      const withD=pool.map(v=>({v,d:haversine(currentLocation,v)})).filter(x=>Number.isFinite(x.d)).sort((a,b)=>a.d-b.d);
+      const nearby=withD.filter(x=>x.d<=20).map(x=>x.v);
+      if(nearby.length) pool=nearby;
+    }
+    if(!pool.length)return toast("Chưa có quán phù hợp điều kiện này.");
+    const v=pool[Math.floor(Math.random()*pool.length)];
+    Native.call("haptic",{style:"medium"}).catch(()=>{});
+    $("#randomResult").innerHTML='<div class="section-heading"><div><span class="eyebrow">HÔM NAY ĂN ĐÂY</span><h3>Chốt một quán thôi</h3></div></div>'+venueCard(v);
+    setTimeout(()=>$("#randomResult").scrollIntoView({behavior:"smooth",block:"nearest"}),50);
   }
 
   async function addPlaceSubmit(e){
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
+    const price=Number(String(fd.get("price")||"").replace(/\D/g,""))||0;
     const place={
-      id:uid("place"),name:String(fd.get("name")||"").trim(),address:String(fd.get("address")||"").trim(),
-      priceMin:Number(String(fd.get("priceMin")||"").replace(/\D/g,""))||0,
-      priceMax:Number(String(fd.get("priceMax")||"").replace(/\D/g,""))||0,
+      id:uid("local"),name:String(fd.get("name")||"").trim(),
+      dish:String(fd.get("dish")||"").trim(),
+      address:String(fd.get("address")||"").trim(),
+      province:String(fd.get("province")||"").trim()||"Quán của tôi",
+      locality:"Tự lưu",area:"",
+      price,spend:[price,price],
       note:String(fd.get("note")||"").trim(),
-      lat:pendingCoords?.lat??null,lon:pendingCoords?.lon??null,createdAt:new Date().toISOString()
+      lat:pendingCoords?.lat??null,lon:pendingCoords?.lon??null,
+      createdAt:new Date().toISOString()
     };
-    if(!place.name||!place.address) return;
-    state.customPlaces.unshift(place); await save(); e.currentTarget.reset(); pendingCoords=null;
-    $("#coordsText").textContent="Chưa có tọa độ"; closeDialog("placeDialog"); renderSaved();
-    setTimeout(()=>toast("✓ Đã lưu địa điểm thành công"),120);
+    if(!place.name||!place.address)return;
+    state.customPlaces.unshift(place);
+    await save();e.currentTarget.reset();pendingCoords=null;
+    $("#coordsText").textContent="Chưa có tọa độ";
+    closeDialog("placeDialog");savedTab="mine";renderAll();switchTab("saved");
+    toast("✓ Đã lưu quán local của bạn.");
   }
-
-  async function captureLocation(){
-    $("#locationBtn").disabled=true; $("#coordsText").textContent="Đang lấy vị trí...";
-    try{
-      const loc=await Native.call("getLocation");
-      pendingCoords={lat:Number(loc.lat),lon:Number(loc.lon),accuracy:Number(loc.accuracy||0)};
-      $("#coordsText").textContent=`${pendingCoords.lat.toFixed(6)}, ${pendingCoords.lon.toFixed(6)} · ±${Math.round(pendingCoords.accuracy)}m`;
-    }catch(e){$("#coordsText").textContent="Không lấy được tọa độ";toast(e.message);}
-    finally{$("#locationBtn").disabled=false;}
+  async function deleteCurrent(){
+    if(!currentVenue?.isCustom)return;
+    const id=currentVenue.id;
+    state.customPlaces=state.customPlaces.filter(x=>x.id!==id);
+    state.savedVenueIds=state.savedVenueIds.filter(x=>x!==id);
+    state.visitedVenueIds=state.visitedVenueIds.filter(x=>x!==id);
+    await save();closeDialog("venueDialog");renderAll();toast("Đã xóa quán.");
   }
-
-  function deleteCustom(id){
-    state.customPlaces=state.customPlaces.filter(x=>x.id!==id); save(); renderSaved(); toast("Đã xóa địa điểm.");
-  }
-  function deleteAppointment(id){
-    state.appointments=state.appointments.filter(x=>x.id!==id); save(); renderAppointments(); renderNextDate(); toast("Đã hủy lịch.");
-  }
-
-  function syncNativeModalState(){
-    const open = !!document.querySelector("dialog[open]");
-    document.documentElement.classList.toggle("dialog-open",open);
-    try{ window.webkit?.messageHandlers?.visuals?.postMessage({type:"modal",open}); }catch(_){}
-  }
-  function openDialog(id){
-    const d=$("#"+id);
-    if(d?.showModal){
-      d.showModal();
-      requestAnimationFrame(syncNativeModalState);
-    }
-  }
-  function closeDialog(id){
-    const d=$("#"+id);
-    if(d?.open) d.close();
-    requestAnimationFrame(syncNativeModalState);
-  }
-  $("dialog").forEach(d=>d.addEventListener("close",syncNativeModalState));
 
   function switchTab(tab){
     $$(".page").forEach(p=>p.classList.toggle("active",p.dataset.page===tab));
     $$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));
-    const names={discover:"Hôm nay đi đâu?",plans:"Thư viện Plan",saved:"Đã lưu",profile:"Cá nhân"};
+    const names={discover:"Ăn như người địa phương",near:"Quanh đây ăn gì?",random:"Ăn gì bây giờ?",saved:"Bộ sưu tập",profile:"Cá nhân"};
     $("#pageTitle").textContent=names[tab]||"Hẹn Đi";
     window.scrollTo({top:0,behavior:"smooth"});
-    if(tab==="saved") renderSaved();
-    if(tab==="profile"){renderAppointments();renderNextDate();}
+    if(tab==="near")renderNear();
+    if(tab==="saved")renderSaved();
+    if(tab==="profile")renderProfile();
   }
-
-  function formatDate(d){
-    return new Intl.DateTimeFormat("vi-VN",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(d);
+  function openDialog(id){
+    const d=$("#"+id);if(d?.showModal){d.showModal();requestAnimationFrame(syncModal);}
   }
-  function localInput(d){
-    const z=n=>String(n).padStart(2,"0");
-    return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+  function closeDialog(id){
+    const d=$("#"+id);if(d?.open)d.close();requestAnimationFrame(syncModal);
   }
-  function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
+  function syncModal(){
+    const open=!!document.querySelector("dialog[open]");
+    document.documentElement.classList.toggle("dialog-open",open);
+    try{window.webkit?.messageHandlers?.visuals?.postMessage({type:"modal",open});}catch(_){}
+  }
 
   document.addEventListener("click",e=>{
-    const t=e.target instanceof Element?e.target:null; if(!t) return;
-    const nav=t.closest("[data-tab]"); if(nav) return switchTab(nav.dataset.tab);
-    const cat=t.closest("[data-category]"); if(cat){activeCategory=cat.dataset.category;renderCategoryChips();renderDiscover();return;}
-    const lib=t.closest("[data-library-category]"); if(lib){libraryCategory=lib.dataset.libraryCategory;renderLibrary();$("#allPlans").scrollIntoView({behavior:"smooth",block:"start"});return;}
-    const fav=t.closest("[data-fav]"); if(fav){e.stopPropagation();favorite(fav.dataset.fav);return;}
-    const op=t.closest("[data-open-plan]"); if(op){openPlan(op.dataset.openPlan);return;}
-    const mv=t.closest("[data-map-venue]"); if(mv){const v=byId(mv.dataset.mapVenue);if(v)openMap(v);return;}
-    const sv=t.closest("[data-share-venue]"); if(sv){const v=byId(sv.dataset.shareVenue);if(v)shareVenue(v);return;}
-    const mc=t.closest("[data-map-custom]"); if(mc){const v=state.customPlaces.find(x=>x.id===mc.dataset.mapCustom);if(v)openMap(v);return;}
-    const sc=t.closest("[data-share-custom]"); if(sc){const v=state.customPlaces.find(x=>x.id===sc.dataset.shareCustom);if(v)shareVenue(v);return;}
-    const dc=t.closest("[data-delete-custom]"); if(dc){deleteCustom(dc.dataset.deleteCustom);return;}
-    const da=t.closest("[data-delete-appointment]"); if(da){deleteAppointment(da.dataset.deleteAppointment);return;}
-    const close=t.closest("[data-close]"); if(close){closeDialog(close.dataset.close);return;}
-    if(t.closest("#sharePlanBtn")) return shareCurrentPlan();
-    if(t.closest("#anotherPlanBtn")) return anotherPlan(false);
-    if(t.closest("#rainPlanBtn")) return anotherPlan(true);
+    const t=e.target instanceof Element?e.target:null;if(!t)return;
+    const nav=t.closest("[data-tab]");if(nav)return switchTab(nav.dataset.tab);
+    const meal=t.closest("[data-meal]");if(meal){activeMeal=meal.dataset.meal;renderMeals();renderDiscover();return;}
+    const quick=t.closest("[data-quick]");if(quick){
+      activeQuick=quick.dataset.quick;
+      $$(".quick-chip").forEach(b=>b.classList.toggle("active",b.dataset.quick===activeQuick));
+      renderDiscover();return;
+    }
+    const radius=t.closest("[data-radius]");if(radius){
+      radiusKm=Number(radius.dataset.radius)||3;
+      $$(".radius").forEach(b=>b.classList.toggle("active",Number(b.dataset.radius)===radiusKm));
+      renderNear();return;
+    }
+    const st=t.closest("[data-saved-tab]");if(st){savedTab=st.dataset.savedTab;renderSaved();return;}
+    const saveBtn=t.closest("[data-save-venue]");if(saveBtn){e.stopPropagation();toggleSaved(saveBtn.dataset.saveVenue);return;}
+    const visitBtn=t.closest("[data-visited-venue]");if(visitBtn){e.stopPropagation();toggleVisited(visitBtn.dataset.visitedVenue);return;}
+    const open=t.closest("[data-open-venue]");if(open){openVenue(open.dataset.openVenue);return;}
+    const close=t.closest("[data-close]");if(close){closeDialog(close.dataset.close);return;}
+    if(t.closest("[data-share-current]")&&currentVenue)return shareVenue(currentVenue);
+    if(t.closest("[data-delete-current]"))return deleteCurrent();
   });
 
-  function formatMoneyInputValue(value){
-    const digits=String(value||"").replace(/\D/g,"");
-    if(!digits) return "";
-    return new Intl.NumberFormat("en-US").format(Number(digits));
-  }
-
-  $("#placeForm").addEventListener("input",e=>{
-    const input=e.target;
-    if(!(input instanceof HTMLInputElement)) return;
-    if(input.name!=="priceMin" && input.name!=="priceMax") return;
-    const end=input.selectionStart===input.value.length;
-    input.value=formatMoneyInputValue(input.value);
-    if(end) input.setSelectionRange(input.value.length,input.value.length);
+  $("#searchInput").addEventListener("input",renderDiscover);
+  $("#clearSearchBtn").addEventListener("click",()=>{$("#searchInput").value="";renderDiscover();$("#searchInput").focus();});
+  $("#provinceFilter").addEventListener("change",renderDiscover);
+  $("#priceFilter").addEventListener("change",renderDiscover);
+  $("#resetFiltersBtn").addEventListener("click",()=>{
+    activeMeal="all";activeQuick="all";$("#provinceFilter").value="all";$("#priceFilter").value="all";$("#searchInput").value="";
+    $$(".quick-chip").forEach(b=>b.classList.toggle("active",b.dataset.quick==="all"));renderMeals();renderDiscover();
   });
-
-  $("#budgetFilter").addEventListener("change",renderDiscover);
-  $("#areaFilter").addEventListener("change",renderDiscover);
-  $("#rouletteBtn").addEventListener("click",roulette);
-  $("#quickAddBtn").addEventListener("click",()=>openDialog("placeDialog"));
-  $("#addPlaceBtn").addEventListener("click",()=>openDialog("placeDialog"));
-  $("#favoritePlanBtn").addEventListener("click",()=>currentPlan&&favorite(currentPlan.id));
-  $("#schedulePlanBtn").addEventListener("click",openSchedule);
-  $("#scheduleForm").addEventListener("submit",scheduleSubmit);
+  $("#nearLocationBtn").addEventListener("click",()=>captureLocation(false));
+  $("#topLocationBtn").addEventListener("click",()=>captureLocation(true));
+  $("#heroNearBtn").addEventListener("click",()=>captureLocation(true));
+  $("#randomBtn").addEventListener("click",spinRandom);
+  $("#addLocalBtn").addEventListener("click",()=>openDialog("placeDialog"));
+  $("#locationBtn").addEventListener("click",()=>captureLocation(false));
   $("#placeForm").addEventListener("submit",addPlaceSubmit);
-  $("#locationBtn").addEventListener("click",captureLocation);
-  $("#notificationBtn").addEventListener("click",async()=>{
-    try{const r=await Native.call("enableNotifications");toast(r.granted?"Đã bật thông báo.":"Chưa cấp quyền thông báo.");}
-    catch(e){toast(e.message);}
+  $("#placeForm").addEventListener("input",e=>{
+    const input=e.target;if(!(input instanceof HTMLInputElement)||input.name!=="price")return;
+    const digits=input.value.replace(/\D/g,"");input.value=digits?new Intl.NumberFormat("en-US").format(Number(digits)):"";
   });
-  $("#testNotificationBtn").addEventListener("click",async()=>{
-    try{await Native.call("enableNotifications");await Native.call("testNotification");toast("Thông báo thử sẽ tới sau khoảng 10 giây.");}
-    catch(e){toast(e.message);}
-  });
-  $("#exportBtn").addEventListener("click",()=>Native.call("export",state).catch(e=>toast(e.message)));
+  $("#venueSaveBtn").addEventListener("click",()=>currentVenue&&toggleSaved(currentVenue.id));
+  $("#venueVisitedBtn").addEventListener("click",()=>currentVenue&&toggleVisited(currentVenue.id));
+  $("#venueMapBtn").addEventListener("click",()=>currentVenue&&openMap(currentVenue));
+  $("#exportBtn").addEventListener("click",()=>Native.call("export",{state,exportedAt:new Date().toISOString(),app:"Hẹn Đi Local Food"}).catch(e=>toast(e.message)));
+  $$("dialog").forEach(d=>d.addEventListener("close",syncModal));
 
-  window.HenDiApp = { openPlanById(id){ setTimeout(()=>openPlan(id),120); } };
-  load();
+  window.HenDiApp={
+    openVenueById(id){setTimeout(()=>openVenue(id),120);},
+    refreshLocalFood(){loadRemoteFeed();}
+  };
+  boot();
 })();
