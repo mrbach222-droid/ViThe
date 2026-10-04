@@ -8,31 +8,60 @@ import CoreImage.CIFilterBuiltins
 import PDFKit
 import UniformTypeIdentifiers
 
-enum BachScanBrandAssets {
-    static let logo: UIImage? = {
-        if let url = Bundle.main.url(forResource: "BachScanLogo", withExtension: "png"),
-           let image = UIImage(contentsOfFile: url.path) {
-            return image
-        }
-        return UIImage(named: "BachScanLogo")
-    }()
+enum BachScanTheme {
+    static let accent = Color(red: 0.08, green: 0.72, blue: 0.78)
+    static let accent2 = Color(red: 0.18, green: 0.86, blue: 0.78)
+    static let navy = Color(red: 0.06, green: 0.12, blue: 0.18)
+    static let muted = Color(red: 0.43, green: 0.47, blue: 0.52)
+    static let canvas = Color(red: 0.965, green: 0.982, blue: 0.988)
 }
 
-struct BachScanBrandLogo: View {
+struct BachScanMark: View {
+    var size: CGFloat = 72
+
     var body: some View {
-        Group {
-            if let logo = BachScanBrandAssets.logo {
-                Image(uiImage: logo)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-            } else {
-                Image(systemName: "doc.viewfinder.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(.teal)
-            }
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white, Color(red: 0.92, green: 0.995, blue: 1.0)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [BachScanTheme.accent.opacity(0.42), BachScanTheme.accent2.opacity(0.16)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.2
+                )
+
+            Image(systemName: "viewfinder")
+                .font(.system(size: size * 0.50, weight: .medium))
+                .foregroundStyle(BachScanTheme.accent.opacity(0.78))
+
+            Text("B")
+                .font(.system(size: size * 0.34, weight: .heavy, design: .rounded))
+                .foregroundStyle(BachScanTheme.navy)
+
+            Capsule()
+                .fill(
+                    LinearGradient(
+                        colors: [BachScanTheme.accent2, BachScanTheme.accent],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(width: size * 0.52, height: max(2, size * 0.026))
+                .offset(y: size * 0.12)
+                .shadow(color: BachScanTheme.accent.opacity(0.35), radius: 4)
         }
+        .frame(width: size, height: size)
+        .shadow(color: BachScanTheme.accent.opacity(0.14), radius: size * 0.18, x: 0, y: size * 0.08)
     }
 }
 
@@ -53,8 +82,8 @@ struct BachScanApp: App {
                 }
             }
             .task {
-                try? await Task.sleep(nanoseconds: 1_650_000_000)
-                withAnimation(.easeOut(duration: 0.38)) {
+                try? await Task.sleep(nanoseconds: 1_550_000_000)
+                withAnimation(.easeOut(duration: 0.34)) {
                     showSplash = false
                 }
             }
@@ -64,14 +93,15 @@ struct BachScanApp: App {
 
 struct BachScanSplashView: View {
     @State private var appeared = false
+    @State private var pulse = false
 
     var body: some View {
         ZStack {
             LinearGradient(
                 colors: [
                     Color.white,
-                    Color(red: 0.95, green: 0.99, blue: 0.99),
-                    Color.white
+                    BachScanTheme.canvas,
+                    Color(red: 0.93, green: 0.99, blue: 0.99)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -79,41 +109,97 @@ struct BachScanSplashView: View {
             .ignoresSafeArea()
 
             Circle()
-                .fill(Color.teal.opacity(0.08))
-                .frame(width: 430, height: 430)
-                .blur(radius: 2)
-                .offset(y: -135)
+                .fill(BachScanTheme.accent.opacity(0.07))
+                .frame(width: 470, height: 470)
+                .blur(radius: 3)
+                .offset(y: -105)
+                .scaleEffect(pulse ? 1.05 : 0.96)
 
-            VStack(spacing: 22) {
-                BachScanBrandLogo()
-                    .frame(width: 252, height: 252)
-                    .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 9)
-                    .scaleEffect(appeared ? 1 : 0.90)
+            Circle()
+                .fill(BachScanTheme.accent2.opacity(0.08))
+                .frame(width: 240, height: 240)
+                .blur(radius: 36)
+                .offset(x: 155, y: -280)
+
+            VStack(spacing: 0) {
+                Spacer()
+
+                BachScanMark(size: 148)
+                    .scaleEffect(appeared ? 1 : 0.82)
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 18)
+
+                HStack(spacing: 0) {
+                    Text("Bách ")
+                        .foregroundStyle(BachScanTheme.navy)
+                    Text("Scan")
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [BachScanTheme.accent, BachScanTheme.accent2],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                }
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .padding(.top, 28)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 10)
+
+                Text("Scan ảnh sang PDF và giải nén PDF sang Ảnh")
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(BachScanTheme.muted)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 34)
+                    .padding(.top, 10)
                     .opacity(appeared ? 1 : 0)
 
-                VStack(spacing: 9) {
-                    HStack(spacing: 0) {
-                        Text("Bách ")
-                            .foregroundStyle(Color.primary)
-                        Text("Scan")
-                            .foregroundStyle(Color.teal)
-                    }
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
-
-                    Text("Scan ảnh sang PDF và giải nén PDF sang Ảnh")
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
+                HStack(spacing: 8) {
+                    SplashChip(title: "PRIVATE", icon: "lock.fill")
+                    SplashChip(title: "OFFLINE", icon: "iphone")
                 }
-                .offset(y: appeared ? 0 : 12)
+                .padding(.top, 18)
                 .opacity(appeared ? 1 : 0)
+
+                Spacer()
+
+                Text("Nhanh · Gọn · Riêng tư")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(BachScanTheme.muted.opacity(0.72))
+                    .padding(.bottom, 24)
+                    .opacity(appeared ? 1 : 0)
             }
+            .padding(.horizontal, 20)
         }
         .onAppear {
-            withAnimation(.spring(response: 0.65, dampingFraction: 0.82)) {
+            withAnimation(.spring(response: 0.58, dampingFraction: 0.82)) {
                 appeared = true
             }
+            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
+    }
+}
+
+struct SplashChip: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .bold))
+            Text(title)
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .tracking(0.7)
+        }
+        .foregroundStyle(BachScanTheme.accent)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(BachScanTheme.accent.opacity(0.08), in: Capsule())
+        .overlay {
+            Capsule().stroke(BachScanTheme.accent.opacity(0.14), lineWidth: 1)
         }
     }
 }
@@ -134,18 +220,33 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(.systemGroupedBackground).ignoresSafeArea()
+                LinearGradient(
+                    colors: [Color.white, BachScanTheme.canvas, Color(red: 0.95, green: 0.99, blue: 0.99)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+
+                Circle()
+                    .fill(BachScanTheme.accent.opacity(0.055))
+                    .frame(width: 340, height: 340)
+                    .blur(radius: 2)
+                    .offset(x: 155, y: -330)
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
                         header
+                        featureChips
+                        quickHero
 
-                        VStack(spacing: 12) {
-                            ActionCard(
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionTitle(title: "Scan tài liệu", subtitle: "Chọn cách bắt đầu")
+
+                            MainActionCard(
                                 title: "Quét giấy tờ",
-                                subtitle: "Chụp tự nhận viền · cân thẳng · lọc màu",
-                                icon: "doc.viewfinder",
-                                tint: .teal
+                                subtitle: "Camera tự nhận viền · cân thẳng · lọc màu",
+                                icon: "doc.viewfinder.fill",
+                                accent: BachScanTheme.accent
                             ) {
                                 showCameraScanner = true
                             }
@@ -155,38 +256,45 @@ struct HomeView: View {
                                 maxSelectionCount: 30,
                                 matching: .images
                             ) {
-                                ActionCardLabel(
+                                MainActionCardLabel(
                                     title: "Chọn ảnh để scan",
                                     subtitle: "Kéo 4 góc · sửa méo · xuất PDF/JPG",
                                     icon: "photo.on.rectangle.angled",
-                                    tint: .blue
+                                    accent: Color(red: 0.22, green: 0.48, blue: 0.96)
                                 )
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressScaleButtonStyle())
+                        }
 
-                            ActionCard(
-                                title: "Ảnh → PDF",
-                                subtitle: "Ghép nhiều ảnh thành một file PDF",
-                                icon: "photo.stack.fill",
-                                tint: .indigo
-                            ) {
-                                showImageToPDF = true
-                            }
+                        VStack(alignment: .leading, spacing: 12) {
+                            SectionTitle(title: "Chuyển đổi", subtitle: "Xử lý nhanh ngay trên máy")
 
-                            ActionCard(
-                                title: "PDF → JPG",
-                                subtitle: "Tách từng trang PDF thành ảnh JPG",
-                                icon: "doc.richtext.fill",
-                                tint: .orange
-                            ) {
-                                showPDFToJPG = true
+                            HStack(spacing: 12) {
+                                CompactActionCard(
+                                    title: "Ảnh → PDF",
+                                    subtitle: "Ghép nhiều ảnh",
+                                    icon: "photo.stack.fill",
+                                    accent: Color(red: 0.43, green: 0.38, blue: 0.93)
+                                ) {
+                                    showImageToPDF = true
+                                }
+
+                                CompactActionCard(
+                                    title: "PDF → JPG",
+                                    subtitle: "Tách từng trang",
+                                    icon: "doc.richtext.fill",
+                                    accent: Color(red: 1.0, green: 0.56, blue: 0.12)
+                                ) {
+                                    showPDFToJPG = true
+                                }
                             }
                         }
 
                         privacyCard
                     }
-                    .padding(16)
-                    .padding(.bottom, 30)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 34)
                 }
             }
             .navigationBarHidden(true)
@@ -231,103 +339,267 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            Image("BachScanLogo")
-                .resizable()
-                .scaledToFill()
-                .frame(width: 58, height: 58)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Color.teal.opacity(0.24), lineWidth: 1)
-                }
+        HStack(spacing: 14) {
+            BachScanMark(size: 64)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Bách Scan")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 0) {
+                    Text("Bách ")
+                        .foregroundStyle(BachScanTheme.navy)
+                    Text("Scan")
+                        .foregroundStyle(BachScanTheme.accent)
+                }
+                .font(.system(size: 29, weight: .bold, design: .rounded))
+
                 Text("Scan giấy tờ nhanh · gọn · offline")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(BachScanTheme.muted)
             }
+
             Spacer()
         }
-        .padding(.top, 12)
-        .padding(.bottom, 4)
+        .padding(.top, 4)
+    }
+
+    private var featureChips: some View {
+        HStack(spacing: 8) {
+            FeatureChip(icon: "bolt.fill", title: "Nhanh chóng")
+            FeatureChip(icon: "lock.shield.fill", title: "Bảo mật")
+            FeatureChip(icon: "wifi.slash", title: "Offline")
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var quickHero: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(BachScanTheme.accent.opacity(0.12))
+                    .frame(width: 52, height: 52)
+                Image(systemName: "sparkles.rectangle.stack.fill")
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(BachScanTheme.accent)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Scan nhanh. File gọn.")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(BachScanTheme.navy)
+                Text("Tự nhận viền, chỉnh phối cảnh và nén PDF trước khi chia sẻ.")
+                    .font(.caption)
+                    .foregroundStyle(BachScanTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer()
+        }
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: [Color.white.opacity(0.96), BachScanTheme.accent.opacity(0.055)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color.white.opacity(0.9), lineWidth: 1)
+        }
+        .shadow(color: BachScanTheme.navy.opacity(0.05), radius: 18, x: 0, y: 8)
     }
 
     private var privacyCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "lock.shield.fill")
-                .font(.title3)
-                .foregroundStyle(.green)
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(Color.green.opacity(0.12))
+                    .frame(width: 42, height: 42)
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.green)
+            }
+
             VStack(alignment: .leading, spacing: 4) {
                 Text("Xử lý ngay trên iPhone")
                     .font(.subheadline.bold())
-                Text("Ảnh và PDF không cần tải lên máy chủ. File chỉ được tạo khi bạn chủ động xuất hoặc chia sẻ.")
+                    .foregroundStyle(BachScanTheme.navy)
+                Text("Ảnh và PDF không cần tải lên máy chủ.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(BachScanTheme.muted)
             }
+
             Spacer()
+
+            Image(systemName: "checkmark.seal.fill")
+                .font(.title3)
+                .foregroundStyle(BachScanTheme.accent.opacity(0.8))
         }
-        .padding(14)
-        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(15)
+        .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: BachScanTheme.navy.opacity(0.045), radius: 14, x: 0, y: 7)
     }
 }
 
-struct ActionCard: View {
+struct SectionTitle: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(BachScanTheme.navy)
+            Spacer()
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(BachScanTheme.muted.opacity(0.82))
+        }
+    }
+}
+
+struct FeatureChip: View {
+    let icon: String
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .bold))
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(BachScanTheme.accent)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(BachScanTheme.accent.opacity(0.075), in: Capsule())
+    }
+}
+
+struct MainActionCard: View {
     let title: String
     let subtitle: String
     let icon: String
-    let tint: Color
+    let accent: Color
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ActionCardLabel(title: title, subtitle: subtitle, icon: icon, tint: tint)
+            MainActionCardLabel(title: title, subtitle: subtitle, icon: icon, accent: accent)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleButtonStyle())
     }
 }
 
-struct ActionCardLabel: View {
+struct MainActionCardLabel: View {
     let title: String
     let subtitle: String
     let icon: String
-    let tint: Color
+    let accent: Color
 
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(tint.opacity(0.14))
-                    .frame(width: 52, height: 52)
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [accent.opacity(0.18), accent.opacity(0.07)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 58, height: 58)
+
                 Image(systemName: icon)
-                    .font(.system(size: 23, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .font(.system(size: 25, weight: .semibold))
+                    .foregroundStyle(accent)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(BachScanTheme.navy)
                 Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(BachScanTheme.muted)
                     .lineLimit(2)
             }
 
             Spacer()
 
-            Image(systemName: "chevron.right")
-                .font(.subheadline.bold())
-                .foregroundStyle(.tertiary)
+            ZStack {
+                Circle()
+                    .fill(accent.opacity(0.09))
+                    .frame(width: 34, height: 34)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(accent)
+            }
         }
-        .padding(14)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(15)
+        .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.black.opacity(0.04), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color.white, lineWidth: 1)
         }
+        .shadow(color: BachScanTheme.navy.opacity(0.055), radius: 16, x: 0, y: 8)
+        .contentShape(Rectangle())
+    }
+}
+
+struct CompactActionCard: View {
+    let title: String
+    let subtitle: String
+    let icon: String
+    let accent: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(accent.opacity(0.13))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: icon)
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(accent)
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(accent.opacity(0.8))
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(BachScanTheme.navy)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(BachScanTheme.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(15)
+            .background(Color.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Color.white, lineWidth: 1)
+            }
+            .shadow(color: BachScanTheme.navy.opacity(0.05), radius: 14, x: 0, y: 7)
+        }
+        .buttonStyle(PressScaleButtonStyle())
+    }
+}
+
+struct PressScaleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
