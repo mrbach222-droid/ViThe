@@ -8,6 +8,8 @@ final class LiveActivityManager: ObservableObject {
     @Published private(set) var activeTheme: DynamicTheme?
     @Published var message = "Sẵn sàng bật đồng hồ trên Dynamic Island"
 
+    private let nativeTimerMigrationKey = "GioVietNam.NativeTimerLite.v1_2_4"
+
     init() {
         refresh()
     }
@@ -24,6 +26,23 @@ final class LiveActivityManager: ObservableObject {
     }
 
     func prepare() async {
+        let activities = Activity<VietnamClockAttributes>.activities
+
+        // One-time migration: destroy the old rendered Live Activity and request
+        // a completely new one so iOS/chronod cannot keep the frozen v1.2.3 view.
+        if let oldActivity = activities.first,
+           !UserDefaults.standard.bool(forKey: nativeTimerMigrationKey) {
+            let theme = DynamicTheme(rawValue: oldActivity.content.state.themeID) ?? .vietnam
+
+            for activity in activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+
+            UserDefaults.standard.set(true, forKey: nativeTimerMigrationKey)
+            await requestFresh(theme: theme, migration: true)
+            return
+        }
+
         await repairClockAnchorIfNeeded()
         refresh()
     }
@@ -38,7 +57,7 @@ final class LiveActivityManager: ObservableObject {
 
         isRunning = true
         activeTheme = DynamicTheme(rawValue: activity.content.state.themeID) ?? .vietnam
-        message = "Dynamic Island đang chạy • \(activeTheme?.name ?? "Việt Nam")"
+        message = "Dynamic Island Native đang chạy • \(activeTheme?.name ?? "Việt Nam")"
     }
 
     func start(theme: DynamicTheme) async {
@@ -50,6 +69,16 @@ final class LiveActivityManager: ObservableObject {
 
         if !Activity<VietnamClockAttributes>.activities.isEmpty {
             await apply(theme: theme)
+            return
+        }
+
+        await requestFresh(theme: theme, migration: false)
+    }
+
+    private func requestFresh(theme: DynamicTheme, migration: Bool) async {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            message = "Live Activities đang bị tắt trong Cài đặt iPhone"
+            isRunning = false
             return
         }
 
@@ -67,11 +96,16 @@ final class LiveActivityManager: ObservableObject {
                 content: content,
                 pushType: nil
             )
+
+            UserDefaults.standard.set(true, forKey: nativeTimerMigrationKey)
             isRunning = true
             activeTheme = theme
-            message = "Đã bật đồng hồ Live • \(theme.name)"
+            message = migration
+                ? "Đã tạo lại Dynamic Island Native • timer hệ thống"
+                : "Đã bật Dynamic Island Native • \(theme.name)"
         } catch {
             isRunning = false
+            activeTheme = nil
             message = "Không thể bật: \(error.localizedDescription)"
         }
     }
@@ -80,7 +114,7 @@ final class LiveActivityManager: ObservableObject {
         let activities = Activity<VietnamClockAttributes>.activities
 
         guard !activities.isEmpty else {
-            await start(theme: theme)
+            await requestFresh(theme: theme, migration: false)
             return
         }
 
@@ -96,38 +130,45 @@ final class LiveActivityManager: ObservableObject {
 
         isRunning = true
         activeTheme = theme
-        message = "Đã đổi sang \(theme.name) • đồng hồ đang chạy"
+        message = "Đã đổi sang \(theme.name) • Native Timer"
     }
 
-    func repairClockAnchorIfNeeded() async {
+    private func repairClockAnchorIfNeeded() async {
         let activities = Activity<VietnamClockAttributes>.activities
         guard !activities.isEmpty else { return }
 
         let correctAnchor = vietnamStartOfDay()
-        var repaired = false
 
         for activity in activities {
             let current = activity.content.state
+
             if abs(current.startedAt.timeIntervalSince(correctAnchor)) > 2 {
                 let state = VietnamClockAttributes.ContentState(
                     startedAt: correctAnchor,
                     themeID: current.themeID
                 )
                 await activity.update(ActivityContent(state: state, staleDate: nil))
-                repaired = true
             }
         }
+    }
 
-        if repaired {
-            message = "Đã tự sửa đồng hồ Dynamic Island"
+    func rebuildNativeTimer(theme: DynamicTheme) async {
+        let activities = Activity<VietnamClockAttributes>.activities
+
+        for activity in activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
         }
+
+        await requestFresh(theme: theme, migration: true)
     }
 
     func stop() async {
         let activities = Activity<VietnamClockAttributes>.activities
+
         for activity in activities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
+
         isRunning = false
         activeTheme = nil
         message = "Đã tắt đồng hồ Dynamic Island"
