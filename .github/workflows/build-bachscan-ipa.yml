@@ -12,7 +12,6 @@ on:
       - "BachScan/**"
       - "bachscan.yml"
       - ".github/workflows/build-bachscan-ipa.yml"
-      - ".github/assets/bachscan-logo/**"
 
 jobs:
   build:
@@ -23,23 +22,72 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Rebuild transparent Bách Scan logo
+      - name: Generate premium Bách Scan app icon
         run: |
-          set -e
-          cat .github/assets/bachscan-logo/part*.b64 | tr -d '\n' | base64 -D > /tmp/BachScanLogo.png
-          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  /tmp/BachScanLogo.png" | shasum -a 256 -c -
-          cp /tmp/BachScanLogo.png BachScan/BachScanLogo.png
-          cp /tmp/BachScanLogo.png BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
+          cat > /tmp/make_bachscan_icon.swift <<'SWIFT'
+          import AppKit
 
-      - name: Verify branding assets
-        run: |
-          set -e
-          test -s BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
-          test -s BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
-          test -s BachScan/BachScanLogo.png
-          echo "40cb7e9d121b2c236dc96ed98c2368832b367e7aa160a2361edecebc667833a2  BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" | shasum -a 256 -c -
-          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  BachScan/BachScanLogo.png" | shasum -a 256 -c -
-          sips -g pixelWidth -g pixelHeight -g hasAlpha BachScan/BachScanLogo.png
+          let size: CGFloat = 1024
+          let image = NSImage(size: NSSize(width: size, height: size))
+          image.lockFocus()
+
+          let canvas = NSRect(x: 0, y: 0, width: size, height: size)
+          let bg = NSGradient(colors: [
+            NSColor(calibratedRed: 0.955, green: 0.985, blue: 0.990, alpha: 1),
+            NSColor(calibratedRed: 0.90, green: 0.985, blue: 0.985, alpha: 1)
+          ])!
+          bg.draw(in: canvas, angle: -45)
+
+          let shadow = NSShadow()
+          shadow.shadowColor = NSColor(calibratedWhite: 0.0, alpha: 0.12)
+          shadow.shadowBlurRadius = 34
+          shadow.shadowOffset = NSSize(width: 0, height: -12)
+          NSGraphicsContext.current?.saveGraphicsState()
+          shadow.set()
+
+          let cardRect = NSRect(x: 178, y: 178, width: 668, height: 668)
+          let card = NSBezierPath(roundedRect: cardRect, xRadius: 172, yRadius: 172)
+          NSColor.white.setFill()
+          card.fill()
+          NSGraphicsContext.current?.restoreGraphicsState()
+
+          let teal = NSColor(calibratedRed: 0.08, green: 0.72, blue: 0.78, alpha: 1)
+          teal.setStroke()
+          let frame = NSBezierPath()
+          frame.lineWidth = 42
+          frame.lineCapStyle = .round
+          let m: CGFloat = 300
+          let l: CGFloat = 112
+
+          frame.move(to: NSPoint(x:m, y:size-m-l)); frame.line(to:NSPoint(x:m,y:size-m)); frame.line(to:NSPoint(x:m+l,y:size-m))
+          frame.move(to: NSPoint(x:size-m-l, y:size-m)); frame.line(to:NSPoint(x:size-m,y:size-m)); frame.line(to:NSPoint(x:size-m,y:size-m-l))
+          frame.move(to: NSPoint(x:m, y:m+l)); frame.line(to:NSPoint(x:m,y:m)); frame.line(to:NSPoint(x:m+l,y:m))
+          frame.move(to: NSPoint(x:size-m-l, y:m)); frame.line(to:NSPoint(x:size-m,y:m)); frame.line(to:NSPoint(x:size-m,y:m+l))
+          frame.stroke()
+
+          let paragraph = NSMutableParagraphStyle()
+          paragraph.alignment = .center
+          let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 260, weight: .heavy),
+            .foregroundColor: NSColor(calibratedRed: 0.06, green: 0.12, blue: 0.18, alpha: 1),
+            .paragraphStyle: paragraph
+          ]
+          NSString(string: "B").draw(in: NSRect(x: 332, y: 338, width: 360, height: 310), withAttributes: attrs)
+
+          let line = NSBezierPath(roundedRect: NSRect(x: 340, y: 427, width: 344, height: 22), xRadius: 11, yRadius: 11)
+          teal.setFill()
+          line.fill()
+
+          image.unlockFocus()
+          guard let tiff = image.tiffRepresentation,
+                let rep = NSBitmapImageRep(data: tiff),
+                let png = rep.representation(using: .png, properties: [:]) else { exit(1) }
+
+          let path = "BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png"
+          try png.write(to: URL(fileURLWithPath: path))
+          SWIFT
+          swift /tmp/make_bachscan_icon.swift
+          sips -g pixelWidth -g pixelHeight BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
 
       - name: Generate Xcode project
         run: xcodegen generate --spec bachscan.yml
@@ -48,25 +96,32 @@ jobs:
         run: |
           mkdir -p build
           set -o pipefail
-          xcodebuild             -project BachScan.xcodeproj             -scheme BachScan             -configuration Release             -sdk iphoneos             -derivedDataPath build/DerivedData             CODE_SIGNING_ALLOWED=NO             CODE_SIGNING_REQUIRED=NO             CODE_SIGN_IDENTITY=""             build | tee build/xcodebuild.log
+          xcodebuild \
+            -project BachScan.xcodeproj \
+            -scheme BachScan \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build/xcodebuild.log
 
       - name: Package IPA
         run: |
           APP="build/DerivedData/Build/Products/Release-iphoneos/BachScan.app"
           test -d "$APP"
           test -s "$APP/Assets.car"
-          cp BachScan/BachScanLogo.png "$APP/BachScanLogo.png"
-          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  $APP/BachScanLogo.png" | shasum -a 256 -c -
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP" Payload/BachScan.app
-          /usr/bin/zip -qry BachScan_v1.0.7_unsigned.ipa Payload
+          /usr/bin/zip -qry BachScan_v1.1.0_UI_REDIRECT_unsigned.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: BachScan-v1.0.7-unsigned-ipa
-          path: BachScan_v1.0.7_unsigned.ipa
+          name: BachScan-v1.1.0-UI-REDESIGN
+          path: BachScan_v1.1.0_UI_REDIRECT_unsigned.ipa
           if-no-files-found: error
           retention-days: 30
 
