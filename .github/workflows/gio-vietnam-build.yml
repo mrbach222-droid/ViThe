@@ -1,8 +1,8 @@
-name: Build Gio Viet Nam 3D Glass unsigned IPA
+name: Build Gio Viet Nam 3D Glass Performance IPA
 
 on:
   push:
-    branches: [ gio-vietnam-dynamic-glass-v3 ]
+    branches: [ gio-vietnam-dynamic-glass-v3-performance ]
     paths:
       - "GioVietNam/**"
       - ".github/workflows/gio-vietnam-build.yml"
@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: gio-vietnam-dynamic-glass-v3
+          ref: gio-vietnam-dynamic-glass-v3-performance
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -48,7 +48,7 @@ jobs:
           mkdir -p build/Payload
           cp -R build/GioVietNam.xcarchive/Products/Applications/GioVietNam.app build/Payload/
           cd build
-          zip -qry GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa Payload
+          zip -qry GioVietNam-v1.2.1-3D-Glass-Performance-unsigned.ipa Payload
 
       - name: Verify app, icon and Live Activity
         working-directory: GioVietNam
@@ -57,26 +57,26 @@ jobs:
           test -d build/Payload/GioVietNam.app
           test -f build/Payload/GioVietNam.app/Assets.car
           test -d build/Payload/GioVietNam.app/PlugIns/GioVietNamLiveActivity.appex
-          echo "App + AppIcon assets + Live Activity extension verified"
+          echo "Performance build + AppIcon + Live Activity verified"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GioVietNam-v1.2.0-3D-Glass-Logo-unsigned
-          path: GioVietNam/build/GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa
+          name: GioVietNam-v1.2.1-3D-Glass-Performance-unsigned
+          path: GioVietNam/build/GioVietNam-v1.2.1-3D-Glass-Performance-unsigned.ipa
           if-no-files-found: error
 
       - name: Publish IPA to repository
         run: |
           set -euo pipefail
           mkdir -p releases
-          cp GioVietNam/build/GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa releases/
+          cp GioVietNam/build/GioVietNam-v1.2.1-3D-Glass-Performance-unsigned.ipa releases/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add releases/GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa
+          git add releases/GioVietNam-v1.2.1-3D-Glass-Performance-unsigned.ipa
           if git diff --cached --quiet; then
             echo "IPA already published"
           else
-            git commit -m "Publish Giờ Việt Nam v1.2 3D Glass Logo IPA"
-            git push origin HEAD:gio-vietnam-dynamic-glass-v3
+            git commit -m "Publish Giờ Việt Nam v1.2.1 Performance IPA"
+            git push origin HEAD:gio-vietnam-dynamic-glass-v3-performance
           fi
