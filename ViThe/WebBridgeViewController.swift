@@ -195,7 +195,8 @@ final class WebBridgeViewController: UIViewController, WKScriptMessageHandler, W
                 "cityguide.vn", "www.cityguide.vn",
                 "sovhtt.hanoi.gov.vn", "thanglong.chinhphu.vn",
                 "hanoigrapevine.com", "www.hanoigrapevine.com",
-                "www.vanmieu.gov.vn", "vanmieu.gov.vn"
+                "www.vanmieu.gov.vn", "vanmieu.gov.vn",
+                "raw.githubusercontent.com"
             ]
             guard allowedHosts.contains(host) else {
                 reply(id: id, error: "Nguồn trend chưa được cho phép."); return
