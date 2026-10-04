@@ -12,6 +12,7 @@ on:
       - "BachScan/**"
       - "bachscan.yml"
       - ".github/workflows/build-bachscan-ipa.yml"
+      - ".github/assets/bachscan-logo/**"
 
 jobs:
   build:
@@ -22,6 +23,14 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Rebuild transparent Bách Scan logo
+        run: |
+          set -e
+          cat .github/assets/bachscan-logo/part*.b64 | tr -d '\n' | base64 -D > /tmp/BachScanLogo.png
+          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  /tmp/BachScanLogo.png" | shasum -a 256 -c -
+          cp /tmp/BachScanLogo.png BachScan/BachScanLogo.png
+          cp /tmp/BachScanLogo.png BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
+
       - name: Verify branding assets
         run: |
           set -e
@@ -29,9 +38,7 @@ jobs:
           test -s BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
           test -s BachScan/BachScanLogo.png
           echo "40cb7e9d121b2c236dc96ed98c2368832b367e7aa160a2361edecebc667833a2  BachScan/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" | shasum -a 256 -c -
-          file BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
-          file BachScan/BachScanLogo.png
-          sips -g pixelWidth -g pixelHeight -g hasAlpha BachScan/Assets.xcassets/BachScanLogo.imageset/BachScanLogo.png
+          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  BachScan/BachScanLogo.png" | shasum -a 256 -c -
           sips -g pixelWidth -g pixelHeight -g hasAlpha BachScan/BachScanLogo.png
 
       - name: Generate Xcode project
@@ -49,8 +56,7 @@ jobs:
           test -d "$APP"
           test -s "$APP/Assets.car"
           cp BachScan/BachScanLogo.png "$APP/BachScanLogo.png"
-          test -s "$APP/BachScanLogo.png"
-          sips -g pixelWidth -g pixelHeight -g hasAlpha "$APP/BachScanLogo.png"
+          echo "c4342dbe281369555558b9719b59f05ac921cf4d7c7224cda0a54d624e290e37  $APP/BachScanLogo.png" | shasum -a 256 -c -
           rm -rf Payload
           mkdir -p Payload
           cp -R "$APP" Payload/BachScan.app
