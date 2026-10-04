@@ -59,14 +59,10 @@ struct BachScanSplashView: View {
             VStack(spacing: 22) {
                 Image("BachScanLogo")
                     .resizable()
+                    .interpolation(.high)
                     .scaledToFit()
-                    .frame(width: 238, height: 238)
-                    .clipShape(RoundedRectangle(cornerRadius: 52, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 52, style: .continuous)
-                            .stroke(Color.teal.opacity(0.28), lineWidth: 1)
-                    }
-                    .shadow(color: Color.teal.opacity(0.30), radius: 28, x: 0, y: 12)
+                    .frame(width: 252, height: 252)
+                    .shadow(color: Color.black.opacity(0.10), radius: 18, x: 0, y: 9)
                     .scaleEffect(appeared ? 1 : 0.90)
                     .opacity(appeared ? 1 : 0)
 
