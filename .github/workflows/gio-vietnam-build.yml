@@ -7,12 +7,17 @@ on:
       - "GioVietNam/**"
       - ".github/workflows/gio-vietnam-build.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: gio-vietnam-dynamic-glass-v3
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -43,18 +48,35 @@ jobs:
           mkdir -p build/Payload
           cp -R build/GioVietNam.xcarchive/Products/Applications/GioVietNam.app build/Payload/
           cd build
-          zip -qry GioVietNam-v1.2.0-3D-Glass-unsigned.ipa Payload
+          zip -qry GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa Payload
 
-      - name: Verify embedded Live Activity extension
+      - name: Verify app, icon and Live Activity
         working-directory: GioVietNam
         run: |
           set -euo pipefail
+          test -d build/Payload/GioVietNam.app
+          test -f build/Payload/GioVietNam.app/Assets.car
           test -d build/Payload/GioVietNam.app/PlugIns/GioVietNamLiveActivity.appex
-          echo "Live Activity extension embedded OK"
+          echo "App + AppIcon assets + Live Activity extension verified"
 
-      - name: Upload IPA
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GioVietNam-v1.2.0-3D-Glass-unsigned
-          path: GioVietNam/build/GioVietNam-v1.2.0-3D-Glass-unsigned.ipa
+          name: GioVietNam-v1.2.0-3D-Glass-Logo-unsigned
+          path: GioVietNam/build/GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa
           if-no-files-found: error
+
+      - name: Publish IPA to repository
+        run: |
+          set -euo pipefail
+          mkdir -p releases
+          cp GioVietNam/build/GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa releases/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releases/GioVietNam-v1.2.0-3D-Glass-Logo-unsigned.ipa
+          if git diff --cached --quiet; then
+            echo "IPA already published"
+          else
+            git commit -m "Publish Giờ Việt Nam v1.2 3D Glass Logo IPA"
+            git push origin HEAD:gio-vietnam-dynamic-glass-v3
+          fi
