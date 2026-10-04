@@ -13,7 +13,7 @@ struct VietnamClockLiveActivity: Widget {
         } dynamicIsland: { context in
             let theme = DynamicTheme(rawValue: context.state.themeID) ?? .vietnam
 
-            DynamicIsland {
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 7) {
                         ThemeMotif(theme: theme, size: 28)
