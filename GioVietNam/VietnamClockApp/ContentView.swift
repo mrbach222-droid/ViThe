@@ -9,7 +9,7 @@ struct ContentView: View {
             background
 
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
+                VStack(spacing: 18) {
                     header
                     islandPreview
                     clockCard
@@ -19,7 +19,7 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 16)
-                .padding(.bottom, 36)
+                .padding(.bottom, 34)
             }
         }
         .task {
@@ -31,86 +31,47 @@ struct ContentView: View {
     }
 
     private var background: some View {
-        ZStack {
-            Color(red: 0.015, green: 0.022, blue: 0.038)
-                .ignoresSafeArea()
-
-            LinearGradient(
-                colors: [
-                    selectedTheme.accent.opacity(0.24),
-                    selectedTheme.secondary.opacity(0.12),
-                    Color.black.opacity(0.94)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-
-            Circle()
-                .fill(selectedTheme.accent.opacity(0.26))
-                .frame(width: 330, height: 330)
-                .blur(radius: 105)
-                .offset(x: -150, y: -315)
-
-            Circle()
-                .fill(selectedTheme.secondary.opacity(0.18))
-                .frame(width: 310, height: 310)
-                .blur(radius: 110)
-                .offset(x: 170, y: 250)
-
-            Ellipse()
-                .fill(Color.white.opacity(0.035))
-                .frame(width: 280, height: 110)
-                .blur(radius: 25)
-                .rotationEffect(.degrees(-28))
-                .offset(x: 105, y: -190)
-        }
+        LinearGradient(
+            colors: [
+                selectedTheme.accent.opacity(0.17),
+                Color(red: 0.025, green: 0.038, blue: 0.065),
+                Color.black
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .ignoresSafeArea()
+        .animation(.easeOut(duration: 0.18), value: selectedTheme)
     }
 
     private var header: some View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(.ultraThinMaterial)
+                    .fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.16), selectedTheme.accent.opacity(0.10)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
                     .overlay {
                         Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        .white.opacity(0.28),
-                                        selectedTheme.accent.opacity(0.11),
-                                        .clear
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                            .strokeBorder(.white.opacity(0.28), lineWidth: 0.8)
                     }
-                    .overlay {
-                        Circle()
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.58), .white.opacity(0.08)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                    }
-                    .shadow(color: .black.opacity(0.50), radius: 14, y: 8)
-                    .frame(width: 46, height: 46)
+                    .frame(width: 44, height: 44)
 
                 Text("🇻🇳")
-                    .font(.system(size: 25))
+                    .font(.system(size: 24))
             }
 
             VStack(alignment: .leading, spacing: 3) {
                 Text("GIỜ VIỆT NAM")
                     .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .tracking(1.35)
+                    .tracking(1.3)
 
-                Text("Dynamic Island • 3D Glass")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                Text("Dynamic Island • 3D Glass Performance")
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
 
@@ -121,18 +82,17 @@ struct ContentView: View {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 6, height: 6)
-                        .shadow(color: .green.opacity(0.9), radius: 5)
 
                     Text("LIVE")
                         .font(.system(size: 9, weight: .black, design: .rounded))
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(.ultraThinMaterial, in: Capsule())
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.08), in: Capsule())
                 .overlay {
                     Capsule()
-                        .strokeBorder(.white.opacity(0.18), lineWidth: 1)
+                        .strokeBorder(.white.opacity(0.15), lineWidth: 0.8)
                 }
             }
         }
@@ -155,7 +115,7 @@ struct ContentView: View {
 
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 HStack(spacing: 11) {
-                    GlassOrb(theme: selectedTheme, size: 34)
+                    GlassOrb(theme: selectedTheme, size: 34, highlighted: true)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(context.date, format: VietnamTimeFormat.clock)
@@ -172,93 +132,54 @@ struct ContentView: View {
                     Text(selectedTheme.glyph)
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(selectedTheme.secondary)
-                        .shadow(color: selectedTheme.accent.opacity(0.75), radius: 8)
                 }
                 .padding(.horizontal, 15)
-                .frame(height: 68)
-                .background {
-                    Capsule()
-                        .fill(Color.black.opacity(0.92))
-                        .overlay {
-                            Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            .white.opacity(0.14),
-                                            selectedTheme.accent.opacity(0.045),
-                                            .clear,
-                                            .black.opacity(0.16)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                        }
-                }
+                .frame(height: 66)
+                .background(Color.black.opacity(0.94), in: Capsule())
                 .overlay {
                     Capsule()
                         .strokeBorder(
                             LinearGradient(
-                                colors: [
-                                    .white.opacity(0.42),
-                                    selectedTheme.accent.opacity(0.42),
-                                    .white.opacity(0.06)
-                                ],
+                                colors: [.white.opacity(0.30), selectedTheme.accent.opacity(0.32), .white.opacity(0.06)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
-                            lineWidth: 1
+                            lineWidth: 0.8
                         )
                 }
-                .overlay(alignment: .top) {
-                    Capsule()
-                        .fill(.white.opacity(0.45))
-                        .frame(height: 1)
-                        .padding(.horizontal, 34)
-                        .blur(radius: 0.4)
-                }
-                .shadow(color: .black.opacity(0.70), radius: 20, y: 13)
-                .shadow(color: selectedTheme.accent.opacity(0.22), radius: 18, y: 1)
+                .shadow(color: .black.opacity(0.45), radius: 8, y: 5)
             }
         }
         .padding(16)
-        .glass3D(cornerRadius: 28, accent: selectedTheme.accent, depth: 18)
+        .glassLite(cornerRadius: 27, accent: selectedTheme.accent, selected: true)
     }
 
     private var clockCard: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             VStack(spacing: 8) {
                 Text(context.date, format: VietnamTimeFormat.clock)
-                    .font(.system(size: 55, weight: .bold, design: .rounded))
+                    .font(.system(size: 54, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .contentTransition(.numericText())
                     .minimumScaleFactor(0.70)
                     .lineLimit(1)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.white, .white.opacity(0.82)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .shadow(color: selectedTheme.accent.opacity(0.28), radius: 12)
+                    .foregroundStyle(.white)
 
                 Text(context.date, format: VietnamTimeFormat.date)
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.78))
+                    .foregroundStyle(.white.opacity(0.76))
 
                 Text("Asia/Ho_Chi_Minh  •  UTC+7")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 24)
-            .glass3D(cornerRadius: 30, accent: selectedTheme.accent, depth: 22)
+            .padding(.vertical, 23)
+            .glassLite(cornerRadius: 29, accent: selectedTheme.accent, selected: false)
         }
     }
 
     private var themePicker: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("HIỆU ỨNG DYNAMIC")
                     .font(.caption2.weight(.bold))
@@ -273,10 +194,10 @@ struct ContentView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 13) {
+                LazyHStack(spacing: 11) {
                     ForEach(DynamicTheme.allCases) { theme in
                         Button {
-                            withAnimation(.spring(response: 0.34, dampingFraction: 0.76)) {
+                            withAnimation(.easeOut(duration: 0.16)) {
                                 selectedTheme = theme
                             }
 
@@ -289,14 +210,14 @@ struct ContentView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.vertical, 14)
-                .padding(.horizontal, 2)
+                .padding(.vertical, 8)
+                .padding(.horizontal, 1)
             }
         }
     }
 
     private var controlCard: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 11) {
             Button {
                 Task {
                     if activityManager.isRunning {
@@ -313,48 +234,22 @@ struct ContentView: View {
                 .font(.system(size: 16, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background {
-                    RoundedRectangle(cornerRadius: 19, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 19, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: activityManager.isRunning
-                                            ? [Color.red.opacity(0.58), Color.red.opacity(0.24), .white.opacity(0.05)]
-                                            : [selectedTheme.accent.opacity(0.58), selectedTheme.secondary.opacity(0.22), .white.opacity(0.06)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                        }
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 19, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [.white.opacity(0.66), .white.opacity(0.10)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1
-                        )
-                }
-                .overlay(alignment: .top) {
-                    Capsule()
-                        .fill(.white.opacity(0.72))
-                        .frame(height: 1)
-                        .padding(.horizontal, 28)
-                }
-                .shadow(
-                    color: activityManager.isRunning
-                        ? Color.red.opacity(0.24)
-                        : selectedTheme.accent.opacity(0.32),
-                    radius: 18,
-                    y: 8
+                .padding(.vertical, 15)
+                .background(
+                    LinearGradient(
+                        colors: activityManager.isRunning
+                            ? [Color.red.opacity(0.78), Color.red.opacity(0.45)]
+                            : [selectedTheme.accent.opacity(0.78), selectedTheme.secondary.opacity(0.42)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
                 )
-                .shadow(color: .black.opacity(0.62), radius: 14, y: 11)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(.white.opacity(0.34), lineWidth: 0.8)
+                }
+                .shadow(color: .black.opacity(0.34), radius: 7, y: 5)
             }
             .buttonStyle(GlassPressStyle())
 
@@ -364,20 +259,20 @@ struct ContentView: View {
                 .multilineTextAlignment(.center)
         }
         .padding(15)
-        .glass3D(cornerRadius: 25, accent: selectedTheme.accent, depth: 16)
+        .glassLite(cornerRadius: 24, accent: selectedTheme.accent, selected: false)
     }
 
     private var noteCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             Label("Chạm theme để đổi ngay khi Dynamic Island đang chạy", systemImage: "hand.tap.fill")
-            Label("Kính 3D có viền phản xạ, highlight và glow riêng theo từng màu", systemImage: "cube.transparent.fill")
-            Label("iOS có thể giảm chuyển động khi màn hình tắt hoặc cần tiết kiệm pin", systemImage: "battery.75percent")
+            Label("Bản Performance giữ kính 3D nhưng giảm hiệu ứng chạy nền", systemImage: "speedometer")
+            Label("Không còn animation lặp trên toàn bộ danh sách theme", systemImage: "bolt.fill")
         }
         .font(.system(size: 12, weight: .medium, design: .rounded))
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .glass3D(cornerRadius: 23, accent: selectedTheme.secondary, depth: 13)
+        .glassLite(cornerRadius: 22, accent: selectedTheme.secondary, selected: false)
     }
 }
 
@@ -386,8 +281,8 @@ private struct ThemeCard: View {
     let selected: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            GlassOrb(theme: theme, size: 44)
+        VStack(alignment: .leading, spacing: 9) {
+            GlassOrb(theme: theme, size: 42, highlighted: selected)
 
             Text(theme.name)
                 .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -399,23 +294,17 @@ private struct ThemeCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .frame(width: 120, alignment: .leading)
-        .padding(13)
-        .glass3D(
-            cornerRadius: 21,
-            accent: theme.accent,
-            depth: selected ? 20 : 12,
-            selected: selected
-        )
-        .scaleEffect(selected ? 1.035 : 0.965)
-        .offset(y: selected ? -3 : 0)
-        .animation(.spring(response: 0.34, dampingFraction: 0.76), value: selected)
+        .frame(width: 118, alignment: .leading)
+        .padding(12)
+        .glassLite(cornerRadius: 20, accent: theme.accent, selected: selected)
+        .scaleEffect(selected ? 1.015 : 1)
     }
 }
 
 private struct GlassOrb: View {
     let theme: DynamicTheme
     let size: CGFloat
+    let highlighted: Bool
 
     var body: some View {
         ZStack {
@@ -431,105 +320,72 @@ private struct GlassOrb: View {
             Circle()
                 .fill(
                     LinearGradient(
-                        colors: [.white.opacity(0.56), .clear, .black.opacity(0.18)],
+                        colors: [.white.opacity(0.36), .clear, .black.opacity(0.14)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
 
             Circle()
-                .strokeBorder(.white.opacity(0.42), lineWidth: 0.8)
+                .strokeBorder(.white.opacity(0.34), lineWidth: 0.7)
 
             Image(systemName: theme.symbol)
-                .font(.system(size: size * 0.38, weight: .black))
+                .font(.system(size: size * 0.37, weight: .black))
                 .foregroundStyle(.black.opacity(theme == .glass ? 0.68 : 0.82))
-                .symbolEffect(.pulse, options: .repeating)
         }
         .frame(width: size, height: size)
-        .overlay(alignment: .topLeading) {
-            Circle()
-                .fill(.white.opacity(0.52))
-                .frame(width: size * 0.22, height: size * 0.12)
-                .blur(radius: 1)
-                .offset(x: size * 0.20, y: size * 0.14)
-        }
-        .shadow(color: theme.accent.opacity(0.42), radius: 10, y: 3)
-        .shadow(color: .black.opacity(0.58), radius: 8, y: 7)
+        .shadow(color: highlighted ? theme.accent.opacity(0.28) : .clear, radius: 5, y: 2)
     }
 }
 
-private struct Glass3DModifier: ViewModifier {
+private struct GlassLiteModifier: ViewModifier {
     let cornerRadius: CGFloat
     let accent: Color
-    let depth: CGFloat
     let selected: Bool
 
     func body(content: Content) -> some View {
         content
-            .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        .white.opacity(selected ? 0.19 : 0.13),
-                                        accent.opacity(selected ? 0.12 : 0.055),
-                                        .clear,
-                                        .black.opacity(0.13)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-            }
+            .background(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(selected ? 0.12 : 0.075),
+                        accent.opacity(selected ? 0.10 : 0.045),
+                        Color.black.opacity(0.16)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            )
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                .white.opacity(selected ? 0.78 : 0.48),
-                                accent.opacity(selected ? 0.54 : 0.22),
-                                .white.opacity(0.07)
+                                .white.opacity(selected ? 0.48 : 0.24),
+                                accent.opacity(selected ? 0.40 : 0.16),
+                                .white.opacity(0.05)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: selected ? 1.35 : 0.85
+                        lineWidth: selected ? 1.0 : 0.7
                     )
             }
-            .overlay(alignment: .top) {
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [.clear, .white.opacity(selected ? 0.74 : 0.48), .clear],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(height: 1)
-                    .padding(.horizontal, cornerRadius * 0.8)
-                    .offset(y: 1)
-            }
-            .shadow(color: accent.opacity(selected ? 0.31 : 0.14), radius: depth, y: 2)
-            .shadow(color: .black.opacity(0.60), radius: depth * 0.82, y: depth * 0.58)
+            .shadow(color: .black.opacity(0.30), radius: selected ? 8 : 5, y: selected ? 5 : 3)
     }
 }
 
 private extension View {
-    func glass3D(
+    func glassLite(
         cornerRadius: CGFloat,
         accent: Color,
-        depth: CGFloat = 16,
-        selected: Bool = false
+        selected: Bool
     ) -> some View {
         modifier(
-            Glass3DModifier(
+            GlassLiteModifier(
                 cornerRadius: cornerRadius,
                 accent: accent,
-                depth: depth,
                 selected: selected
             )
         )
@@ -539,9 +395,8 @@ private extension View {
 private struct GlassPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.975 : 1)
-            .brightness(configuration.isPressed ? -0.06 : 0)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
     }
 }
 
