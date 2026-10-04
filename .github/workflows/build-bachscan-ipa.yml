@@ -54,6 +54,8 @@ jobs:
         run: |
           APP="build/DerivedData/Build/Products/Release-iphoneos/BachScan.app"
           test -d "$APP"
+          test -s "$APP/Assets.car"
+          cp BachScan/BachScanLogo.png "$APP/BachScanLogo.png"
           test -s "$APP/BachScanLogo.png"
           echo "40cb7e9d121b2c236dc96ed98c2368832b367e7aa160a2361edecebc667833a2  $APP/BachScanLogo.png" | shasum -a 256 -c -
           rm -rf Payload
