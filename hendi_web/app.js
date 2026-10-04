@@ -85,13 +85,14 @@
     try{
       const loaded=await Native.call("load");
       state={
-        ...DEFAULT_STATE,
-        ...loaded,
         version:2,
         savedVenueIds:Array.isArray(loaded?.savedVenueIds)?loaded.savedVenueIds:[],
         visitedVenueIds:Array.isArray(loaded?.visitedVenueIds)?loaded.visitedVenueIds:[],
-        customPlaces:Array.isArray(loaded?.customPlaces)?loaded.customPlaces:[]
+        customPlaces:Array.isArray(loaded?.customPlaces)?loaded.customPlaces:[],
+        settings:loaded?.settings||{},
+        appointments:[]
       };
+      await Native.call("save",state).catch(()=>{});
     }catch(e){console.warn(e);}
     renderAll();
     loadRemoteFeed();
@@ -102,9 +103,15 @@
     const t=setTimeout(()=>controller.abort(),2800);
     try{
       const url="https://raw.githubusercontent.com/mrbach222-droid/ViThe/hen-di-local-v2/trend-feed/local-food.json?ts="+Date.now();
-      const r=await fetch(url,{cache:"no-store",signal:controller.signal});
-      if(!r.ok) throw new Error("feed "+r.status);
-      const next=await r.json();
+      let next;
+      try{
+        const r=await fetch(url,{cache:"no-store",signal:controller.signal});
+        if(!r.ok) throw new Error("feed "+r.status);
+        next=await r.json();
+      }catch(webError){
+        const native=await Native.call("fetchText",{url});
+        next=JSON.parse(native.text);
+      }
       if(!next||!Array.isArray(next.venues)||!next.venues.length) throw new Error("feed invalid");
       D=next;remoteFeed=true;renderAll();
     }catch(e){
@@ -137,6 +144,8 @@
   }
 
   function customAsVenue(x){
+    const min=Number(x.price??x.priceMin??x.spend?.[0]??0);
+    const max=Number(x.price??x.priceMax??x.spend?.[1]??min);
     return {
       ...x,
       id:x.id,
@@ -145,7 +154,7 @@
       locality:x.locality||"Tự lưu",
       area:x.area||"",
       dish:x.dish||"Món local",
-      spend:x.spend||[x.price||0,x.price||0],
+      spend:x.spend||[min,max],
       tags:["local"],
       meals:["all"],
       localScore:100,
@@ -479,7 +488,8 @@
 
   window.HenDiApp={
     openVenueById(id){setTimeout(()=>openVenue(id),120);},
-    refreshLocalFood(){loadRemoteFeed();}
+    refreshLocalFood(){loadRemoteFeed();},
+    openPlanById(){switchTab("discover");}
   };
   boot();
 })();
