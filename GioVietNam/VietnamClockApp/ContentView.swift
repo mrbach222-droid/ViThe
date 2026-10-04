@@ -23,7 +23,7 @@ struct ContentView: View {
             }
         }
         .task {
-            activityManager.refresh()
+            await activityManager.prepare()
             if let active = activityManager.activeTheme {
                 selectedTheme = active
             }
