@@ -80,3 +80,4 @@ B64
           name: BachScan-build-log
           path: build/xcodebuild.log
           if-no-files-found: ignore
+
