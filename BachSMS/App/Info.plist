@@ -9,6 +9,7 @@
     <key>CFBundleDisplayName</key><string>Bách SMS</string>
     <key>CFBundleShortVersionString</key><string>1.0.0</string>
     <key>CFBundleVersion</key><string>1</string>
+    <key>NSContactsUsageDescription</key><string>Bách SMS tra tên của các số trong danh sách từ Danh bạ ngay trên iPhone để hiển thị tên người nhận.</string>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>UISupportedInterfaceOrientations</key>
     <array><string>UIInterfaceOrientationPortrait</string></array>
