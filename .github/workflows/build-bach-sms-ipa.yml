@@ -1,0 +1,68 @@
+name: Build unsigned Bach SMS IPA
+
+on:
+  push:
+    branches: [bach-sms-ios]
+    paths:
+      - "BachSMS/**"
+      - ".github/workflows/build-bach-sms-ipa.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bundle Excel reader
+        run: |
+          curl --fail --location --retry 3 \
+            https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js \
+            --output BachSMS/Web/xlsx.full.min.js
+          test -s BachSMS/Web/xlsx.full.min.js
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        working-directory: BachSMS
+        run: xcodegen generate
+
+      - name: Build device app
+        working-directory: BachSMS
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project BachSMS.xcodeproj \
+            -scheme BachSMS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build.log
+
+      - name: Package IPA
+        working-directory: BachSMS
+        run: |
+          APP="build/DerivedData/Build/Products/Release-iphoneos/BachSMS.app"
+          test -d "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/BachSMS.app
+          /usr/bin/zip -qry BachSMS_unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BachSMS-unsigned-ipa
+          path: BachSMS/BachSMS_unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BachSMS-build-log
+          path: BachSMS/build.log
+          if-no-files-found: ignore
