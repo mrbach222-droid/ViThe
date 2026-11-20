@@ -340,5 +340,5 @@ extension UIColor {
 }
 
 private extension CGFloat {
-    var clampedForTracking: CGFloat { max(0.36, min(self, 2.5)) }
+    var clampedForTracking: CGFloat { Swift.max(0.36, Swift.min(self, 2.5)) }
 }
