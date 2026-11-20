@@ -41,6 +41,27 @@ jobs:
           name: BachCamera-iPhone-unsigned
           path: dist/BachCamera-v0.1.0-unsigned.ipa
           if-no-files-found: error
+      - name: Launch app on an iPhone simulator
+        timeout-minutes: 5
+        run: |
+          simulator_id="$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          devices = [d for runtime in reversed(list(runtimes)) if ".iOS-" in runtime
+                     for d in runtimes[runtime] if d.get("isAvailable") and d["name"].startswith("iPhone")]
+          if not devices:
+              sys.exit("No iPhone simulator is available")
+          print(devices[0]["udid"])
+          ')"
+          xcrun simctl bootstatus "$simulator_id" -b
+          xcrun simctl install "$simulator_id" \
+            "${RUNNER_TEMP}/bach-simulator/Build/Products/Debug-iphonesimulator/BachCamera.app"
+          launch_info="$(xcrun simctl launch "$simulator_id" vn.bach.camera)"
+          printf '%s\n' "$launch_info"
+          pid="${launch_info##*: }"
+          [[ "$pid" =~ ^[0-9]+$ ]]
+          sleep 5
+          kill -0 "$pid"
       - name: Build signed iPhone app
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.signed }}
         env:
