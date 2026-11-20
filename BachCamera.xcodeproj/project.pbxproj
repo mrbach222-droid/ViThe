@@ -1,0 +1,43 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		14AA1C32C81C5A79B397F692 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BachCameraApp.swift"; sourceTree = "<group>"; };
+		5DF77CEEA9135394A528F2EF = { isa = PBXBuildFile; fileRef = 14AA1C32C81C5A79B397F692; };
+		E0AF1799A3FA5491B7B9FC0E = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CameraPipeline.swift"; sourceTree = "<group>"; };
+		E575EE63543358C8BC64F5A9 = { isa = PBXBuildFile; fileRef = E0AF1799A3FA5491B7B9FC0E; };
+		8E312AE9E04E5F8AA4956F23 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DrawingSheet.swift"; sourceTree = "<group>"; };
+		E7A3DBE0579B5CAF8D38BEDB = { isa = PBXBuildFile; fileRef = 8E312AE9E04E5F8AA4956F23; };
+		FFEDE6E447A45244BA21564B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EffectRenderer.swift"; sourceTree = "<group>"; };
+		F941C9BA310F576AB78FC271 = { isa = PBXBuildFile; fileRef = FFEDE6E447A45244BA21564B; };
+		A3CB2A1035DA5B9AAA61FF2B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EffectStore.swift"; sourceTree = "<group>"; };
+		DCCC5CE40B095712B967BFED = { isa = PBXBuildFile; fileRef = A3CB2A1035DA5B9AAA61FF2B; };
+		696EEB8932635556B47C95EF = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EffectStudio.swift"; sourceTree = "<group>"; };
+		26D3660CBA25572BA0A3E986 = { isa = PBXBuildFile; fileRef = 696EEB8932635556B47C95EF; };
+		2D9A419E4C145D74AA44841C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Effects.swift"; sourceTree = "<group>"; };
+		06D687A54AE05BDAB89D06A1 = { isa = PBXBuildFile; fileRef = 2D9A419E4C145D74AA44841C; };
+		DC46BC74B2275DB2BA4CDC90 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Tracking.swift"; sourceTree = "<group>"; };
+		64C930F43A0C5D788F428A50 = { isa = PBXBuildFile; fileRef = DC46BC74B2275DB2BA4CDC90; };
+		89492146BCF1568ABEF07026 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		090B888DB5175EFC82AD688D = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		5D29B7A225E0511EB6E35B8B = { isa = PBXBuildFile; fileRef = 090B888DB5175EFC82AD688D; };
+		F5E1ECE2E541560A87F16BA3 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BachCamera.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C2454520A4AA576CBEAF24D0 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (5DF77CEEA9135394A528F2EF, E575EE63543358C8BC64F5A9, E7A3DBE0579B5CAF8D38BEDB, F941C9BA310F576AB78FC271, DCCC5CE40B095712B967BFED, 26D3660CBA25572BA0A3E986, 06D687A54AE05BDAB89D06A1, 64C930F43A0C5D788F428A50,); runOnlyForDeploymentPostprocessing = 0; };
+		ABF653AEBFD95BB899A234F1 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (5D29B7A225E0511EB6E35B8B,); runOnlyForDeploymentPostprocessing = 0; };
+		55A85618161557A08BC06D66 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		D8FE99CD41C15B949B22475A = { isa = PBXGroup; children = (F5E1ECE2E541560A87F16BA3,); name = Products; sourceTree = "<group>"; };
+		4C5357CEDFF2581CB9958FB4 = { isa = PBXGroup; children = (14AA1C32C81C5A79B397F692, E0AF1799A3FA5491B7B9FC0E, 8E312AE9E04E5F8AA4956F23, FFEDE6E447A45244BA21564B, A3CB2A1035DA5B9AAA61FF2B, 696EEB8932635556B47C95EF, 2D9A419E4C145D74AA44841C, DC46BC74B2275DB2BA4CDC90, 89492146BCF1568ABEF07026, 090B888DB5175EFC82AD688D,); path = BachCamera; sourceTree = "<group>"; };
+		FA6C98ABA196588195DE2D6A = { isa = PBXGroup; children = (4C5357CEDFF2581CB9958FB4, D8FE99CD41C15B949B22475A,); sourceTree = "<group>"; };
+		97A3D65417215D8CAB4DBEF2 = { isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = BachCamera/Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",); MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = vn.bach.camera; PRODUCT_NAME = BachCamera; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; TARGETED_DEVICE_FAMILY = 1; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		0EA7CB00F0D5586BA8B31A84 = { isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = BachCamera/Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",); MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = vn.bach.camera; PRODUCT_NAME = BachCamera; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+		24DE2E6F9BD45A06B0FB47F2 = { isa = XCConfigurationList; buildConfigurations = (97A3D65417215D8CAB4DBEF2, 0EA7CB00F0D5586BA8B31A84,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		FEE49E069DC75A83BD56B7F4 = { isa = PBXNativeTarget; buildConfigurationList = 24DE2E6F9BD45A06B0FB47F2; buildPhases = (C2454520A4AA576CBEAF24D0, 55A85618161557A08BC06D66, ABF653AEBFD95BB899A234F1,); buildRules = (); dependencies = (); name = BachCamera; productName = BachCamera; productReference = F5E1ECE2E541560A87F16BA3; productType = "com.apple.product-type.application"; };
+		F03DE863F1605738926727E7 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_STRICT_CONCURRENCY = minimal; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		6E2783012B715E1AA3DFDE69 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_STRICT_CONCURRENCY = minimal; }; name = Release; };
+		36CED4980DA55977974FD886 = { isa = XCConfigurationList; buildConfigurations = (F03DE863F1605738926727E7, 6E2783012B715E1AA3DFDE69,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		50D39042FD115EB59AFA0CF6 = { isa = PBXProject; attributes = { LastUpgradeCheck = 2600; }; buildConfigurationList = 36CED4980DA55977974FD886; compatibilityVersion = "Xcode 14.0"; developmentRegion = vi; hasScannedForEncodings = 0; knownRegions = (vi, en, Base,); mainGroup = FA6C98ABA196588195DE2D6A; productRefGroup = D8FE99CD41C15B949B22475A; projectDirPath = ""; projectRoot = ""; targets = (FEE49E069DC75A83BD56B7F4,); };
+	};
+	rootObject = 50D39042FD115EB59AFA0CF6;
+}
