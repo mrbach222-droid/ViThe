@@ -1,0 +1,59 @@
+name: Hẹn Đi v2 iOS
+on:
+  push:
+    branches: [hendi-v2.0.0-development]
+    paths: [HenDiV2/**, .github/workflows/hendi-v2.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: ${{ vars.HENDI_MACOS_NO_OVERAGE == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate Xcode project
+        working-directory: HenDiV2
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version | awk 'int($1) >= 26 { ok=1 } END { exit !ok }'
+          command -v xcodegen || brew install xcodegen
+          xcodegen
+      - name: Package unsigned IPA
+        working-directory: HenDiV2
+        run: |
+          set -euo pipefail
+          xcodebuild -scheme HenDi -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir -p build/Payload
+          ditto build/Build/Products/Release-iphoneos/HenDi.app build/Payload/HenDi.app
+          test -d build/Payload/HenDi.app/PlugIns/HenDiLiveActivity.appex
+          cd build
+          ditto -c -k --keepParent Payload HenDi_v2.0.0.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HenDi_v2.0.0
+          path: HenDiV2/build/HenDi_v2.0.0.ipa
+          if-no-files-found: error
+      - name: Capture simulator launch
+        working-directory: HenDiV2
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"] in {"iPhone 15 Pro Max", "iPhone 17 Pro Max"}))')
+          xcrun simctl boot "$device"
+          xcodebuild -scheme HenDi -configuration Debug -sdk iphonesimulator -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl status_bar "$device" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/HenDi.app
+          xcrun simctl launch "$device" vn.ngocbach.hendi.personal
+          sleep 4
+          xcrun simctl io "$device" screenshot build/HenDi-Discovery.png
+          xcrun simctl ui "$device" appearance dark
+          sleep 2
+          xcrun simctl io "$device" screenshot build/HenDi-Discovery-Dark.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HenDi-simulator
+          path: HenDiV2/build/*.png
+          if-no-files-found: error

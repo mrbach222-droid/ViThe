@@ -1,0 +1,40 @@
+name: HenDiV2
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "200"
+targets:
+  HenDi:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: ../HenDiDynamicBuild/Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.hendi.personal
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Hẹn Đi
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Hẹn Đi dùng vị trí để tìm địa điểm gần bạn.
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - target: HenDiLiveActivity
+        embed: true
+  HenDiLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../HenDiDynamicBuild/Shared
+      - path: ../HenDiDynamicBuild/LiveActivity
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.hendi.personal.liveactivity
+        INFOPLIST_FILE: LiveActivity/Info.plist
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
