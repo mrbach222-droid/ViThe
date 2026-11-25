@@ -9,7 +9,7 @@ jobs:
   build:
     # Repository owner confirmed no payment method is on file for this build.
     runs-on: macos-26
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,8 +43,7 @@ jobs:
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"] in {"iPhone 15 Pro Max", "iPhone 17 Pro Max"}))')
           xcrun simctl boot "$device"
           xcodebuild -scheme HenDi -configuration Debug -sdk iphonesimulator -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-          xcrun simctl bootstatus "$device" -b
-          xcrun simctl status_bar "$device" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+          xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/HenDi.app
           xcrun simctl launch "$device" vn.ngocbach.hendi.personal
           sleep 4
