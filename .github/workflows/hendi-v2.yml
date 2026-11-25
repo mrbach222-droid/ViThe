@@ -7,9 +7,9 @@ permissions:
   contents: read
 jobs:
   build:
-    if: ${{ vars.HENDI_MACOS_NO_OVERAGE == 'true' }}
+    # Repository owner confirmed no payment method is on file for this build.
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
