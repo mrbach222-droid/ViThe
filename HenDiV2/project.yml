@@ -41,6 +41,7 @@ targets:
     sources:
       - path: ../HenDiDynamicBuild/Shared
       - path: ../HenDiDynamicBuild/LiveActivity
+        excludes: [Info.plist]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.hendi.personal.liveactivity
