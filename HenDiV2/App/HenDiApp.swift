@@ -78,6 +78,7 @@ struct Home: View {
     @AppStorage("hendi.v2.trip") private var saved = Data()
     @State private var trip = Trip()
     @State private var tab = "discover"
+    @AppStorage(HenDiNavigation.itineraryRequestKey) private var itineraryRequest = false
     @State private var category = Discovery.food
     @State private var city = ""
     @State private var query = ""
@@ -123,6 +124,12 @@ struct Home: View {
             Tab("Cài đặt", systemImage: "gearshape", value: "settings") {
                 NavigationStack { settings }
             }
+        }
+        .onOpenURL { url in
+            if url.scheme == "hendi", url.host == "plan", url.path == "/v2" { tab = "plan" }
+        }
+        .onChange(of: itineraryRequest, initial: true) { _, requested in
+            if requested { tab = "plan"; itineraryRequest = false }
         }
         .onAppear {
             if let previous = try? JSONDecoder().decode(Trip.self, from: saved) { trip = previous }

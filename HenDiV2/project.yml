@@ -23,6 +23,15 @@ targets:
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Generated/HenDi-Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [hendi]
+        CFBundleDisplayName: Hẹn Đi
+        NSLocationWhenInUseUsageDescription: Hẹn Đi dùng vị trí để tìm địa điểm gần bạn.
+        NSSupportsLiveActivities: true
+        UILaunchScreen: {}
     dependencies:
       - target: HenDiLiveActivity
         embed: true

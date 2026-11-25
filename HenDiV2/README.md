@@ -34,7 +34,7 @@ Google có công bố Google Search và Maps Grounding miễn phí cho một s�
 | Link chia sẻ từ mạng xã hội | Chưa hoàn thành. |
 | Đọc ảnh menu/review | Có Photos Picker, nén ảnh và gọi Gemini. Chưa kiểm thử bằng key thật. |
 | Yêu thích, bộ sưu tập, lịch sử, cá nhân hóa | Có yêu thích và chống trùng điểm trong một lịch trình. Chưa có bộ sưu tập, lịch sử nhiều chuyến hay học sở thích. |
-| Siri, App Intents, Widget, StandBy, Action Button | Chưa hoàn thành. |
+| Siri, App Intents, Widget, StandBy, Action Button | Đã thêm App Shortcut “Mở lịch trình” để gọi từ Siri hoặc gán vào Action Button qua Shortcuts. Chưa kiểm thử trên iOS. Widget và StandBy chưa hoàn thành. |
 | API key, quota, tự chọn model, retry | Có Keychain, thử kết nối, model dự phòng 404, retry HTTP 500/503 và hạn mức cục bộ. Chưa kiểm thử trên thiết bị. Smart Cache chưa hoàn thành. |
 | Backup, restore, offline | Có JSON v2 và xác nhận trước khi thay dữ liệu. Chưa chạy kiểm thử nhập/xuất trên iOS. |
 | Hiệu năng và chức năng bản cũ | Chưa benchmark pin, dung lượng hoặc tốc độ. Chưa chuyển hết chức năng cũ. |
