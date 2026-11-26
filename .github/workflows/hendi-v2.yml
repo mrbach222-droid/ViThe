@@ -30,11 +30,11 @@ jobs:
           ditto build/Build/Products/Release-iphoneos/HenDi.app build/Payload/HenDi.app
           test -d build/Payload/HenDi.app/PlugIns/HenDiLiveActivity.appex
           cd build
-          ditto -c -k --keepParent Payload HenDi_v2.0.4.ipa
+          ditto -c -k --keepParent Payload HenDi_v2.0.5.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: HenDi_v2.0.4
-          path: HenDiV2/build/HenDi_v2.0.4.ipa
+          name: HenDi_v2.0.5
+          path: HenDiV2/build/HenDi_v2.0.5.ipa
           if-no-files-found: error
       - name: Capture simulator launch
         working-directory: HenDiV2

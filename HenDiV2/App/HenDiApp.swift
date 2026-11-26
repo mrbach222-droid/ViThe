@@ -311,8 +311,14 @@ struct Home: View {
                 Text("TRỢ LÝ DU LỊCH AI").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Text("Đi đâu? Ăn gì?").font(.title2.bold())
                 Text("Hẹn Đi lo!").font(.subheadline)
-                Button { tab = "plan" } label: {
-                    Label("Lên lịch trình cho tôi", systemImage: "sparkles")
+                Button {
+                    tab = "plan"
+                    guard trip.stops.isEmpty, activity == nil else { return }
+                    plannerArea = ""
+                    selectQuickTime(Date())
+                    Task { await generatePlan(useGemini: false, mixStops: true) }
+                } label: {
+                    Label(trip.stops.isEmpty ? "Lên lịch quanh tôi" : "Xem lịch trình của tôi", systemImage: "sparkles")
                         .font(.headline).foregroundStyle(Color(white: 0.12))
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                         .background(coral, in: .rect(cornerRadius: 15))
@@ -398,6 +404,46 @@ struct Home: View {
 
     private var itinerary: some View {
         List {
+            if let next = timeline.first(where: { !trip.completed.contains($0.place.id) }) {
+                Section("Điểm tiếp theo") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(next.start.formatted(date: .omitted, time: .shortened))
+                            .font(.title3.monospacedDigit().bold()).foregroundStyle(coral)
+                        Text(next.place.name).font(.headline)
+                        if !next.place.address.isEmpty {
+                            Text(next.place.address).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Button("Mở Google Maps", systemImage: "location.fill") { next.place.navigate() }
+                            .buttonStyle(.borderless)
+                        Button("Đã đến điểm này", systemImage: "checkmark.circle") {
+                            trip.completed.insert(next.place.id)
+                            persist()
+                            updateActivity()
+                        }.buttonStyle(.borderless)
+                    }
+                }
+            }
+            Section("Tạo lịch trình") {
+                HStack {
+                    Button("Đi ngay") { selectQuickTime(Date()) }
+                    Button("Tối nay") {
+                        let now = Date()
+                        let evening = Calendar.current.date(bySettingHour: 18, minute: 30, second: 0, of: now) ?? now
+                        selectQuickTime(max(now, evening))
+                    }
+                }
+                .buttonStyle(.bordered)
+                Button(plannerArea.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Ăn uống + cà phê quanh tôi" : "Ăn uống + cà phê ở khu vực đã chọn", systemImage: "sparkles") {
+                    Task { await generatePlan(useGemini: false, mixStops: true) }
+                }
+                .disabled(planning || activity != nil)
+                Button("Lên lịch theo sở thích", systemImage: "clock") {
+                    Task { await generatePlan(useGemini: false) }
+                }
+                .disabled(planning || activity != nil)
+                if planning { ProgressView(waitingForGPS ? "Đang lấy vị trí GPS…" : "Đang tạo lịch trình…") }
+                if !planText.isEmpty { Text(planText).textSelection(.enabled) }
+            }
             Section("Thông tin chuyến đi") {
                 DatePicker("Ngày và giờ xuất phát", selection: Binding(
                     get: { trip.startsAt ?? defaultStart },
@@ -460,15 +506,11 @@ struct Home: View {
                     .frame(height: 220)
                 }
             }
-            Section("Tạo lịch trình") {
-                Button("Lên lịch nhanh", systemImage: "clock") { Task { await generatePlan(useGemini: false) } }
-                    .disabled(planning || activity != nil)
+            Section("Gemini · Tùy chọn") {
                 Button("Gợi ý 3 phương án bằng Gemini", systemImage: "sparkles") { Task { await generatePlan(useGemini: true) } }
                     .disabled(planning || activity != nil)
                 Text("Lịch nhanh tìm địa điểm bằng Apple Maps và dùng được khi chưa nhập Gemini. Khoảng đệm giữa các điểm tối đa 10 phút, chưa tính giao thông hoặc giờ mở cửa.")
                     .font(.footnote).foregroundStyle(.secondary)
-                if planning { ProgressView(waitingForGPS ? "Đang lấy vị trí GPS…" : "Đang tạo lịch trình…") }
-                if !planText.isEmpty { Text(planText).textSelection(.enabled) }
                 ForEach(recommendations.indices, id: \.self) { index in
                     Button("Dùng phương án \(index + 1)") {
                         if trip.stops.isEmpty { setStops(recommendations[index]) }
@@ -677,7 +719,12 @@ struct Home: View {
         }
     }
 
-    private func generatePlan(useGemini: Bool) async {
+    private func selectQuickTime(_ date: Date) {
+        trip.startsAt = date
+        persist()
+    }
+
+    private func generatePlan(useGemini: Bool, mixStops: Bool = false) async {
         guard !planning else { return }
         planning = true
         recommendations = []
@@ -699,7 +746,7 @@ struct Home: View {
         }
         let places: [Place]
         do {
-            places = Array(try await search.search(category.query, city: area, nearbyOrigin: origin).prefix(12))
+            places = Array(try await search.search(mixStops ? Discovery.food.query : category.query, city: area, nearbyOrigin: origin).prefix(12))
         } catch {
             planText = area.isEmpty
                 ? "Apple Maps chưa tìm được kết quả trong phạm vi 5 km. Thử loại địa điểm khác."
@@ -714,7 +761,20 @@ struct Home: View {
         }
         if !useGemini {
             let count = min(3, max(1, duration / 35))
-            let nearbyStops = Array(places.prefix(count))
+            var nearbyStops = Array(places.prefix(count))
+            if mixStops, let meal = places.first {
+                nearbyStops = [meal]
+                if duration >= 60,
+                   let cafes = try? await search.search(Discovery.coffee.query, city: area, nearbyOrigin: origin),
+                   let cafe = cafes.filter({ $0.id != meal.id }).min(by: {
+                       $0.location.distance(from: meal.location) < $1.location.distance(from: meal.location)
+                   }) {
+                    nearbyStops.append(cafe)
+                }
+                if duration >= 60, nearbyStops.count == 1 {
+                    planText = "Đã tìm được điểm ăn uống. Chưa có kết quả cà phê phù hợp."
+                }
+            }
             if trip.stops.isEmpty {
                 setStops(nearbyStops)
             } else {
