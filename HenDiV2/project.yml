@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.0.2"
-    CURRENT_PROJECT_VERSION: "202"
+    MARKETING_VERSION: "2.0.3"
+    CURRENT_PROJECT_VERSION: "203"
 targets:
   HenDi:
     type: application

@@ -1,4 +1,5 @@
 import ActivityKit
+import CoreLocation
 import UIKit
 import MapKit
 import PhotosUI
@@ -82,6 +83,8 @@ struct Home: View {
     @AppStorage(HenDiNavigation.itineraryRequestKey) private var itineraryRequest = false
     @State private var category = Discovery.food
     @State private var city = ""
+    @State private var plannerArea = ""
+    @State private var waitingForGPS = false
     @State private var query = ""
     @State private var results: [Place] = []
     @State private var searchTask: Task<Void, Never>?
@@ -400,7 +403,9 @@ struct Home: View {
                     get: { trip.startsAt ?? defaultStart },
                     set: { trip.startsAt = $0; persist() }
                 ))
-                TextField("Khu vực, ví dụ Hoàn Kiếm, Hà Nội", text: $city)
+                TextField("Khu vực khác (tùy chọn)", text: $plannerArea)
+                Text("Để trống để tìm trong bán kính 5 km quanh GPS.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Picker("Muốn đi đâu?", selection: $category) {
                     ForEach(Discovery.allCases) { mode in
                         Text(mode.rawValue).tag(mode)
@@ -462,7 +467,7 @@ struct Home: View {
                     .disabled(planning || activity != nil)
                 Text("Lịch nhanh dùng Apple Maps. Khoảng đệm giữa các điểm tối đa 10 phút, chưa tính giao thông hoặc giờ mở cửa.")
                     .font(.footnote).foregroundStyle(.secondary)
-                if planning { ProgressView() }
+                if planning { ProgressView(waitingForGPS ? "Đang lấy vị trí GPS…" : "Đang tạo lịch trình…") }
                 if !planText.isEmpty { Text(planText).textSelection(.enabled) }
                 ForEach(recommendations.indices, id: \.self) { index in
                     Button("Dùng phương án \(index + 1)") {
@@ -679,31 +684,44 @@ struct Home: View {
         planText = ""
         defer { planning = false }
         let duration = trip.duration
-        let area = city.trimmingCharacters(in: .whitespacesAndNewlines)
-        var places = Array(trip.stops.prefix(12))
-        if places.isEmpty {
-            if area.isEmpty, search.location == nil {
-                planText = "Nhập khu vực hoặc chọn vị trí GPS ở màn Khám phá."
-                return
-            }
-            do {
-                places = Array(try await search.search(category.query, city: area).prefix(12))
-            } catch {
-                planText = "Apple Maps chưa tìm được địa điểm. Hãy thử khu vực cụ thể hơn."
+        let area = plannerArea.trimmingCharacters(in: .whitespacesAndNewlines)
+        var origin: CLLocation?
+        if area.isEmpty {
+            waitingForGPS = true
+            origin = await search.currentPlannerLocation()
+            waitingForGPS = false
+            guard origin != nil else {
+                planText = search.locationMessage.isEmpty
+                    ? "Chưa lấy được GPS. Bật Vị trí chính xác cho Hẹn Đi hoặc nhập khu vực."
+                    : search.locationMessage
                 return
             }
         }
+        let places: [Place]
+        do {
+            places = Array(try await search.search(category.query, city: area, nearbyOrigin: origin).prefix(12))
+        } catch {
+            planText = area.isEmpty
+                ? "Apple Maps chưa tìm được kết quả trong phạm vi 5 km. Thử loại địa điểm khác."
+                : "Apple Maps chưa tìm được địa điểm. Hãy thử khu vực cụ thể hơn."
+            return
+        }
         guard !places.isEmpty else {
-            planText = "Chưa có địa điểm phù hợp ở khu vực này."
+            planText = area.isEmpty
+                ? "Chưa tìm thấy địa điểm phù hợp trong bán kính 5 km. Hãy thử loại địa điểm khác."
+                : "Chưa có địa điểm phù hợp ở khu vực này."
             return
         }
         if !useGemini {
-            if trip.startsAt == nil { trip.startsAt = defaultStart }
+            let count = min(3, max(1, duration / 35))
+            let nearbyStops = Array(places.prefix(count))
             if trip.stops.isEmpty {
-                let count = min(3, max(1, duration / 35))
-                setStops(Array(places.prefix(count)))
+                setStops(nearbyStops)
+            } else {
+                recommendations = [nearbyStops]
+                selectedPlan = 0
+                confirmPlan = true
             }
-            sortStops()
             return
         }
         let candidates = places.enumerated().map { "\($0.offset): \($0.element.name) | \($0.element.address)" }

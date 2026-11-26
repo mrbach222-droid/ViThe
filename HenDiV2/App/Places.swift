@@ -61,10 +61,29 @@ final class PlaceSearch: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
-    func search(_ query: String, city: String) async throws -> [Place] {
+    func currentPlannerLocation() async -> CLLocation? {
+        func freshLocation() -> CLLocation? {
+            guard let location,
+                  abs(location.timestamp.timeIntervalSinceNow) <= 120,
+                  (0...2000).contains(location.horizontalAccuracy) else { return nil }
+            return location
+        }
+        if let cached = freshLocation() { return cached }
+        locationMessage = ""
+        locate()
+        for _ in 0..<60 {
+            if let fix = freshLocation() { return fix }
+            if !locationMessage.isEmpty { return nil }
+            do { try await Task.sleep(for: .milliseconds(250)) }
+            catch { return nil }
+        }
+        return nil
+    }
+
+    func search(_ query: String, city: String, nearbyOrigin: CLLocation? = nil) async throws -> [Place] {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = [query, city].filter { !$0.isEmpty }.joined(separator: ", ")
-        if city.isEmpty, let location {
+        if city.isEmpty, let location = nearbyOrigin ?? location {
             request.region = MKCoordinateRegion(center: location.coordinate, latitudinalMeters: 12000, longitudinalMeters: 12000)
         }
         let response = try await MKLocalSearch(request: request).start()
@@ -78,8 +97,9 @@ final class PlaceSearch: NSObject, ObservableObject, CLLocationManagerDelegate {
             return Place(id: id, name: name, address: item.placemark.title ?? "", latitude: coordinate.latitude,
                          longitude: coordinate.longitude, source: item.url, fetchedAt: now)
         }
-        guard city.isEmpty, let location else { return places }
-        return places.sorted { $0.location.distance(from: location) < $1.location.distance(from: location) }
+        guard city.isEmpty, let location = nearbyOrigin ?? location else { return places }
+        return places.filter { nearbyOrigin == nil || $0.location.distance(from: location) <= 5_000 }
+            .sorted { $0.location.distance(from: location) < $1.location.distance(from: location) }
     }
 
     func score(_ place: Place) -> Int? {
