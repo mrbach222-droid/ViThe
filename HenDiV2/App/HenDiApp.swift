@@ -87,6 +87,11 @@ struct Home: View {
     @State private var loading = false
     @State private var searchMessage = ""
     @State private var key = ""
+    @State private var showKey = false
+    @State private var checkingKey = false
+    @State private var geminiMessage = ""
+    @State private var showAllModes = false
+    @State private var showLocation = false
     @State private var settingsMessage = ""
     @State private var planText = ""
     @State private var recommendations: [[Place]] = []
@@ -107,7 +112,10 @@ struct Home: View {
             Tab("Khám phá", systemImage: "location.magnifyingglass", value: "discover") {
                 NavigationStack { discovery }
             }
-            Tab("Lịch trình", systemImage: "map", value: "plan") {
+            Tab("Xu hướng", systemImage: "flame", value: "trends") {
+                NavigationStack { trends }
+            }
+            Tab("AI Planner", systemImage: "sparkles", value: "plan") {
                 NavigationStack { itinerary }
             }
             Tab("Đã lưu", systemImage: "heart", value: "saved") {
@@ -121,10 +129,11 @@ struct Home: View {
                         .navigationTitle("Địa điểm đã lưu")
                 }
             }
-            Tab("Cài đặt", systemImage: "gearshape", value: "settings") {
+            Tab("Cá nhân", systemImage: "person.crop.circle", value: "settings") {
                 NavigationStack { settings }
             }
         }
+        .tint(coral)
         .onOpenURL { url in
             if url.scheme == "hendi", url.host == "plan", url.path == "/v2" { tab = "plan" }
         }
@@ -170,37 +179,181 @@ struct Home: View {
         }
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo: .body) private var tileWidth = 78
+    private let coral = Color(red: 1, green: 0.38, blue: 0.47)
+    private var surface: Color {
+        colorScheme == .dark ? Color(white: 0.15) : Color.white
+    }
+    private var canvas: Color {
+        colorScheme == .dark ? Color(white: 0.085) : Color(red: 0.98, green: 0.95, blue: 0.95)
+    }
+
     private var discovery: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Đi đâu? Ăn gì? Hẹn Đi lo!").font(.title2.bold())
-                TextField("Tỉnh, thành phố hoặc quận", text: $city).textFieldStyle(.roundedBorder)
-                TextField("Tên quán hoặc loại địa điểm", text: $query).textFieldStyle(.roundedBorder)
-                    .onSubmit { runSearch() }
-                HStack {
-                    Button("Vị trí của tôi", systemImage: "location") { search.locate() }.buttonStyle(.glass)
-                    Button("Tìm địa điểm", systemImage: "magnifyingglass") { runSearch() }.buttonStyle(.glassProminent)
-                }
-                if !search.locationMessage.isEmpty { Text(search.locationMessage).font(.footnote) }
-                if search.location != nil && city.isEmpty { Label("Đã lấy vị trí", systemImage: "location.fill").font(.footnote) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140))], alignment: .leading, spacing: 8) {
-                    ForEach(Discovery.allCases) { mode in
-                        Button(mode.rawValue) { category = mode; query = ""; runSearch() }
-                            .buttonStyle(.glass)
-                            .tint(category == mode ? .pink : .primary)
-                            .accessibilityAddTraits(category == mode ? .isSelected : [])
+            VStack(alignment: .leading, spacing: 19) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Hẹn Đi.").font(.largeTitle.bold())
+                        Button { showLocation = true } label: {
+                            Label(city.isEmpty ? (search.location == nil ? "Chọn vị trí" : "Vị trí hiện tại") : city,
+                                  systemImage: "location.fill")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
+                    Spacer()
+                    Button { tab = "settings" } label: {
+                        Image(systemName: "person.crop.circle").font(.title2).padding(10)
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel("Cá nhân")
                 }
+                Text("Hôm nay đi đâu?").font(.title2.bold())
+                HStack(spacing: 12) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Bạn muốn đi đâu, ăn gì?", text: $query)
+                        .submitLabel(.search).onSubmit(searchFromHome)
+                    Button(action: searchFromHome) {
+                        Image(systemName: "arrow.right.circle.fill").font(.title2)
+                    }
+                    .accessibilityLabel("Tìm địa điểm")
+                }
+                .padding(15)
+                .background(surface, in: .rect(cornerRadius: 19))
+                if !search.locationMessage.isEmpty { Text(search.locationMessage).font(.footnote) }
                 if loading { ProgressView("Đang tìm địa điểm…") }
                 if !searchMessage.isEmpty { Text(searchMessage).font(.callout) }
                 ForEach(results) { place in
-                    placeRow(place).padding()
-                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    placeRow(place).padding().frame(maxWidth: .infinity, alignment: .leading)
+                        .background(surface, in: .rect(cornerRadius: 20))
+                }
+                plannerCard
+                HStack {
+                    Text("Khám phá theo sở thích").font(.headline)
+                    Spacer()
+                    Button(showAllModes ? "Thu gọn" : "Xem tất cả") { showAllModes.toggle() }
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 9)], spacing: 9) {
+                    ForEach(visibleModes) { mode in
+                        Button {
+                            if mode == .ai { tab = "plan"; return }
+                            category = mode
+                            query = ""
+                            searchFromHome()
+                        } label: {
+                            VStack(spacing: 7) {
+                                Text(modeEmoji(mode)).font(.title2).accessibilityHidden(true)
+                                Text(mode == .coffee ? "Cà phê" : mode.rawValue)
+                                    .font(.caption.weight(.medium)).multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 72)
+                            .padding(.horizontal, 3)
+                            .background(surface, in: .rect(cornerRadius: 18))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
-            .padding()
+            .padding(.horizontal, 19)
+            .padding(.vertical, 12)
         }
-        .navigationTitle("Hẹn Đi")
+        .background(canvas.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showLocation) {
+            NavigationStack {
+                Form {
+                    TextField("Tỉnh, thành phố hoặc quận", text: $city)
+                        .submitLabel(.done).onSubmit { showLocation = false }
+                    Button("Dùng GPS", systemImage: "location") {
+                        city = ""
+                        search.locate()
+                        showLocation = false
+                    }
+                }
+                .navigationTitle("Vị trí tìm kiếm")
+                .toolbar { ToolbarItem(placement: .confirmationAction) {
+                    Button("Xong") { showLocation = false }
+                } }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private var plannerCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            GeometryReader { geometry in
+                AsyncImage(url: URL(string: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/T%E1%BA%A1_Hi%E1%BB%87n_Street.jpg/960px-T%E1%BA%A1_Hi%E1%BB%87n_Street.jpg")) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill().frame(width: geometry.size.width, height: geometry.size.height)
+                            .clipped()
+                            .overlay(alignment: .bottomLeading) {
+                                Link("Tạ Hiện · Christophe95 · CC BY-SA 4.0",
+                                     destination: URL(string: "https://commons.wikimedia.org/wiki/File:T%E1%BA%A1_Hi%E1%BB%87n_Street.jpg")!)
+                                    .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                                    .padding(7).background(.black.opacity(0.7), in: .capsule()).padding(10)
+                            }
+                    } else {
+                        LinearGradient(colors: [Color(red: 0.39, green: 0.11, blue: 0.19), Color(white: 0.10)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .overlay { Image(systemName: "map").font(.system(size: 62, weight: .ultraLight))
+                                .foregroundStyle(.white.opacity(0.65)).accessibilityHidden(true) }
+                    }
+                }
+            }
+            .frame(height: 181)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("TRỢ LÝ DU LỊCH AI").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Text("Đi đâu? Ăn gì?").font(.title2.bold())
+                Text("Hẹn Đi lo!").font(.subheadline)
+                Button { tab = "plan" } label: {
+                    Label("Lên lịch trình cho tôi", systemImage: "sparkles")
+                        .font(.headline).foregroundStyle(Color(white: 0.12))
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                        .background(coral, in: .rect(cornerRadius: 15))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+            .padding(14)
+        }
+        .background(surface, in: .rect(cornerRadius: 22))
+        .clipShape(.rect(cornerRadius: 22))
+    }
+
+    private var trends: some View {
+        ContentUnavailableView {
+            Label("Chưa có dữ liệu xu hướng", systemImage: "flame")
+        } description: {
+            Text("Bạn có thể tìm các địa điểm ăn chơi theo khu vực.")
+        } actions: {
+            Button("Tìm địa điểm") {
+                tab = "discover"
+                category = .trend
+                query = ""
+                searchFromHome()
+            }.buttonStyle(.glass)
+        }
+        .navigationTitle("Xu hướng")
+    }
+
+    private var visibleModes: [Discovery] {
+        let featured: [Discovery] = [.food, .trend, .date, .drinks, .coffee, .photo, .budget, .ai]
+        return showAllModes ? featured + Discovery.allCases.filter { !featured.contains($0) } : featured
+    }
+
+    private func modeEmoji(_ mode: Discovery) -> String {
+        if let icon = [Discovery.food: "🍜", .trend: "🔥", .date: "💕", .drinks: "🍻",
+                       .coffee: "☕️", .photo: "📸", .budget: "💸", .ai: "✨"][mode] { return icon }
+        return "📍"
+    }
+
+    private func searchFromHome() {
+        if city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, search.location == nil {
+            showLocation = true
+        } else {
+            runSearch()
+        }
     }
 
     private func placeRow(_ place: Place) -> some View {
@@ -320,33 +473,75 @@ struct Home: View {
         .onChange(of: trip.preferences) { _, _ in persist() }
     }
 
+    private func checkGemini() {
+        checkingKey = true
+        geminiMessage = "Đang kiểm tra kết nối…"
+        Task {
+            defer { checkingKey = false }
+            do {
+                _ = try await Gemini.shared.generate("Chỉ trả lời OK.")
+                geminiMessage = "Gemini đã kết nối."
+            } catch { geminiMessage = error.localizedDescription }
+        }
+    }
+
     private var settings: some View {
         List {
             Section("Gemini") {
-                SecureField("API key Google AI Studio", text: $key)
+                HStack {
+                    Group {
+                        if showKey { TextField("API key Google AI Studio", text: $key) }
+                        else { SecureField("API key Google AI Studio", text: $key) }
+                    }
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button("Lưu vào Keychain") {
-                    do {
-                        try GeminiKey.save(key.trimmingCharacters(in: .whitespacesAndNewlines))
-                        key = ""
-                        settingsMessage = "Đã lưu API key."
-                    } catch { settingsMessage = error.localizedDescription }
+                    Button { showKey.toggle() } label: {
+                        Image(systemName: showKey ? "eye.slash" : "eye")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(showKey ? "Ẩn khóa" : "Hiện khóa")
                 }
-                .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Kiểm tra kết nối") {
-                    Task {
-                        do {
-                            _ = try await Gemini.shared.generate("Trả lời đúng hai chữ OK.")
-                            settingsMessage = "Gemini đã phản hồi."
-                        } catch { settingsMessage = error.localizedDescription }
+                Button("Dán khóa", systemImage: "clipboard") {
+                    if let pasted = UIPasteboard.general.string {
+                        key = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                    } else {
+                        geminiMessage = "Clipboard chưa có khóa. Hãy sao chép khóa từ Google AI Studio."
                     }
                 }
-                Button("Xóa API key", role: .destructive) {
-                    do { try GeminiKey.remove(); settingsMessage = "Đã xóa API key." }
-                    catch { settingsMessage = error.localizedDescription }
+                Button("Lưu khóa và kiểm tra", systemImage: "checkmark.shield") {
+                    let candidate = key.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if candidate.isEmpty {
+                        checkGemini()
+                        return
+                    }
+                    guard candidate.count >= 20, !candidate.contains(where: \.isWhitespace) else {
+                        geminiMessage = "Hãy dán nguyên API key, bỏ URL hoặc khoảng trắng bên trong."
+                        return
+                    }
+                    checkingKey = true
+                    geminiMessage = "Đang xác minh khóa với Gemini…"
+                    Task {
+                        defer { checkingKey = false }
+                        do {
+                            _ = try await Gemini.shared.generate("Chỉ trả lời OK.", testingKey: candidate)
+                            let persistent = try GeminiKey.save(candidate)
+                            key = ""
+                            showKey = false
+                            geminiMessage = persistent ? "Gemini đã kết nối. Khóa đã lưu trong Keychain."
+                                : "Gemini đã kết nối. Bản ký này chỉ giữ khóa đến khi đóng ứng dụng."
+                        } catch { geminiMessage = error.localizedDescription }
+                    }
                 }
-                Text("Dùng key thuộc dự án Free tier. Hạn mức tại thiết bị là 4 lượt/phút và 15 lượt/24 giờ.")
-                    .font(.footnote)
+                .disabled(checkingKey)
+                if checkingKey { ProgressView() }
+                if !geminiMessage.isEmpty { Text(geminiMessage).font(.footnote) }
+                Button("Xóa khóa đã lưu", role: .destructive) {
+                    do { try GeminiKey.remove(); geminiMessage = "Đã xóa API key." }
+                    catch { geminiMessage = error.localizedDescription }
+                }
+                .disabled(checkingKey)
+                Link("Mở Google AI Studio", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                Text("Dùng API key từ dự án Free tier chưa bật thanh toán.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Đọc ảnh review hoặc menu") {
                 PhotosPicker("Chọn ảnh để gửi đến Gemini", selection: $photo, matching: .images)

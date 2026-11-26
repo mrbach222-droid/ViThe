@@ -40,3 +40,9 @@ Google có công bố Google Search và Maps Grounding miễn phí cho một s�
 | Hiệu năng và chức năng bản cũ | Chưa benchmark pin, dung lượng hoặc tốc độ. Chưa chuyển hết chức năng cũ. |
 
 Đây là bản phát triển. Hàng có mã nguồn chưa đủ để xác nhận tính năng chạy trên iOS.
+
+## Hẹn Đi 2.0.1
+
+Màn Khám phá mới có năm tab và ảnh thật phố Tạ Hiện từ [Christophe95, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:T%E1%BA%A1_Hi%E1%BB%87n_Street.jpg), được cắt khi hiển thị. Nếu ảnh tải không thành công, app hiển thị biểu tượng bản đồ. Tab Xu hướng chưa có nguồn dữ liệu xu hướng.
+
+Vào **Cá nhân → Gemini → Dán khóa → Lưu khóa và kiểm tra**. Model chính là Gemini 3.1 Flash-Lite. App giữ khóa trong Keychain sau khi xác minh qua Gemini. Nếu chữ ký thiếu quyền Keychain, app giữ khóa trong RAM đến khi tiến trình kết thúc và báo ngay trên màn hình. Dùng API key Free tier. IPA 2.0.1 mang tên `HenDi_v2.0.1.ipa`.

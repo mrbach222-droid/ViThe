@@ -2,19 +2,24 @@ import Foundation
 import Security
 
 enum GeminiError: LocalizedError {
-    case noKey, keychain(OSStatus), quota, http(Int), empty
+    case noKey, keychain(OSStatus), quota, http(Int), invalidKey, denied, empty
     var errorDescription: String? {
         switch self {
         case .noKey: "Nhập API key từ Google AI Studio trong Cài đặt."
         case .keychain(let status): "Keychain báo lỗi (\(status))."
         case .quota: "Đã chạm giới hạn yêu cầu. Hãy kiểm tra hạn mức trong Google AI Studio."
         case .http(let status): "Gemini trả về HTTP \(status)."
+        case .invalidKey: "Google không chấp nhận khóa này. Hãy sao chép lại key trong Google AI Studio."
+        case .denied: "Google từ chối quyền truy cập. Kiểm tra giới hạn khóa và quyền của dự án."
         case .empty: "Gemini chưa trả về nội dung dùng được."
         }
     }
 }
 
 enum GeminiKey {
+    private static let lock = NSLock()
+    private static var sessionKey: String?
+
     private static let query: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: "vn.ngocbach.hendi.personal.gemini",
@@ -22,6 +27,9 @@ enum GeminiKey {
     ]
 
     static func read() throws -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let sessionKey { return sessionKey }
         var request = query
         request[kSecReturnData as String] = true
         var result: CFTypeRef?
@@ -32,29 +40,38 @@ enum GeminiKey {
         return value
     }
 
-    static func save(_ value: String) throws {
+    static func save(_ value: String) throws -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
         let data = Data(value.utf8)
-        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
             var request = query
             request[kSecValueData as String] = data
             request[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            let added = SecItemAdd(request as CFDictionary, nil)
-            guard added == errSecSuccess else { throw GeminiError.keychain(added) }
-        } else if status != errSecSuccess {
-            throw GeminiError.keychain(status)
+            status = SecItemAdd(request as CFDictionary, nil)
         }
+        if status == errSecMissingEntitlement {
+            sessionKey = value
+            return false
+        }
+        guard status == errSecSuccess else { throw GeminiError.keychain(status) }
+        sessionKey = nil
+        return true
     }
 
     static func remove() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        sessionKey = nil
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw GeminiError.keychain(status) }
+        guard [errSecSuccess, errSecItemNotFound, errSecMissingEntitlement].contains(status) else { throw GeminiError.keychain(status) }
     }
 }
 
 actor Gemini {
     static let shared = Gemini()
-    private let models = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+    private let models = ["gemini-3.1-flash-lite", "gemini-2.5-flash-lite"]
     private let defaults = UserDefaults.standard
 
     struct Answer: Decodable {
@@ -77,13 +94,13 @@ actor Gemini {
         defaults.set(times, forKey: key)
     }
 
-    func generate(_ prompt: String, image: Data? = nil, json: Bool = false) async throws -> String {
-        let key = try GeminiKey.read()
+    func generate(_ prompt: String, image: Data? = nil, json: Bool = false, testingKey: String? = nil) async throws -> String {
+        let key = try testingKey ?? GeminiKey.read()
         var parts: [[String: Any]] = [["text": prompt]]
         if let image {
             parts.append(["inline_data": ["mime_type": "image/jpeg", "data": image.base64EncodedString()]])
         }
-        var config: [String: Any] = ["maxOutputTokens": 1024, "thinkingConfig": ["thinkingBudget": 0]]
+        var config: [String: Any] = ["maxOutputTokens": 2048]
         if json { config["responseMimeType"] = "application/json" }
         let body = try JSONSerialization.data(withJSONObject: [
             "contents": [["parts": parts]],
@@ -106,6 +123,16 @@ actor Gemini {
                     guard let text = answer.candidates?.first?.content?.parts.compactMap(\.text).joined(),
                           !text.isEmpty else { throw GeminiError.empty }
                     return text
+                case 400:
+                    let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                    let error = payload?["error"] as? [String: Any]
+                    let details = error?["details"] as? [[String: Any]] ?? []
+                    if details.contains(where: { ($0["reason"] as? String)?.hasPrefix("API_KEY_") == true }) {
+                        throw GeminiError.invalidKey
+                    }
+                    throw GeminiError.http(status)
+                case 401: throw GeminiError.invalidKey
+                case 403: throw GeminiError.denied
                 case 404: break
                 case 429: throw GeminiError.quota
                 case 500 where attempt == 0, 503 where attempt == 0:
