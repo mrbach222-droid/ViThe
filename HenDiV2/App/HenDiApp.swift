@@ -45,6 +45,7 @@ struct Trip: Codable {
     var people = 1
     var duration = 180
     var preferences = ""
+    var startsAt: Date?
 
     var isValidBackup: Bool {
         let stopIDs = Set(stops.map(\.id))
@@ -98,6 +99,7 @@ struct Home: View {
     @State private var selectedPlan: Int?
     @State private var confirmPlan = false
     @State private var planning = false
+    @State private var defaultStart = Date()
     @State private var photo: PhotosPickerItem?
     @State private var photoText = ""
     @State private var exporting = false
@@ -394,6 +396,16 @@ struct Home: View {
     private var itinerary: some View {
         List {
             Section("Thông tin chuyến đi") {
+                DatePicker("Ngày và giờ xuất phát", selection: Binding(
+                    get: { trip.startsAt ?? defaultStart },
+                    set: { trip.startsAt = $0; persist() }
+                ))
+                TextField("Khu vực, ví dụ Hoàn Kiếm, Hà Nội", text: $city)
+                Picker("Muốn đi đâu?", selection: $category) {
+                    ForEach(Discovery.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
                 Stepper("Số người · \(trip.people)", value: $trip.people, in: 1...99)
                 Stepper("Thời lượng · \(trip.duration) phút", value: $trip.duration, in: 30...1440, step: 30)
                 TextField("Ngân sách tổng (₫)", value: $trip.budget, format: .number).keyboardType(.numberPad)
@@ -401,10 +413,15 @@ struct Home: View {
                 Text("Đã chi \(trip.expenses.values.reduce(0, +).formatted()) ₫")
             }
             if !trip.stops.isEmpty {
-                Section("Các điểm dừng") {
+                Section("Lịch theo giờ · dự kiến") {
                     ForEach(trip.stops) { place in
                         VStack(alignment: .leading, spacing: 8) {
+                            if let slot = timeline.first(where: { $0.place.id == place.id }) {
+                                Text("\(slot.start.formatted(date: .omitted, time: .shortened)) – \(slot.end.formatted(date: .omitted, time: .shortened))")
+                                    .font(.subheadline.monospacedDigit()).foregroundStyle(coral)
+                            }
                             Text(place.name).font(.headline)
+                            if !place.address.isEmpty { Text(place.address).font(.subheadline).foregroundStyle(.secondary) }
                             Button("Chỉ đường") { place.navigate() }.buttonStyle(.borderless)
                             Toggle("Đã đến", isOn: Binding(get: { trip.completed.contains(place.id) }, set: { value in
                                 if value { trip.completed.insert(place.id) }
@@ -438,9 +455,13 @@ struct Home: View {
                     .frame(height: 220)
                 }
             }
-            Section("AI Planner") {
-                Button("Gợi ý 3 phương án bằng Gemini") { Task { await generatePlan() } }
-                    .disabled(planning || (trip.stops.isEmpty && results.isEmpty))
+            Section("Tạo lịch trình") {
+                Button("Lên lịch nhanh", systemImage: "clock") { Task { await generatePlan(useGemini: false) } }
+                    .disabled(planning || activity != nil)
+                Button("Gợi ý 3 phương án bằng Gemini", systemImage: "sparkles") { Task { await generatePlan(useGemini: true) } }
+                    .disabled(planning || activity != nil)
+                Text("Lịch nhanh dùng Apple Maps. Khoảng đệm giữa các điểm tối đa 10 phút, chưa tính giao thông hoặc giờ mở cửa.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 if planning { ProgressView() }
                 if !planText.isEmpty { Text(planText).textSelection(.enabled) }
                 ForEach(recommendations.indices, id: \.self) { index in
@@ -627,13 +648,64 @@ struct Home: View {
         let minutes: Int
     }
 
-    private func generatePlan() async {
+    private struct TimeSlot {
+        let place: Place
+        let start: Date
+        let end: Date
+        let minutes: Int
+    }
+
+    private var timeline: [TimeSlot] {
+        let count = trip.stops.count
+        guard count > 0 else { return [] }
+        let gap = count > 1 ? min(10, max(0, (trip.duration - count) / (count - 1))) : 0
+        let available = max(0, trip.duration - gap * (count - 1))
+        let each = available / count
+        let remainder = available % count
+        let start = trip.startsAt ?? defaultStart
+        return trip.stops.enumerated().map { index, place in
+            let minutes = each + (index < remainder ? 1 : 0)
+            let offset = index * (each + gap) + min(index, remainder)
+            let arrival = start.addingTimeInterval(Double(offset) * 60)
+            return TimeSlot(place: place, start: arrival,
+                            end: arrival.addingTimeInterval(Double(minutes) * 60), minutes: minutes)
+        }
+    }
+
+    private func generatePlan(useGemini: Bool) async {
+        guard !planning else { return }
         planning = true
         recommendations = []
         planText = ""
         defer { planning = false }
-        let places = Array((trip.stops.isEmpty ? results : trip.stops).prefix(12))
         let duration = trip.duration
+        let area = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        var places = Array(trip.stops.prefix(12))
+        if places.isEmpty {
+            if area.isEmpty, search.location == nil {
+                planText = "Nhập khu vực hoặc chọn vị trí GPS ở màn Khám phá."
+                return
+            }
+            do {
+                places = Array(try await search.search(category.query, city: area).prefix(12))
+            } catch {
+                planText = "Apple Maps chưa tìm được địa điểm. Hãy thử khu vực cụ thể hơn."
+                return
+            }
+        }
+        guard !places.isEmpty else {
+            planText = "Chưa có địa điểm phù hợp ở khu vực này."
+            return
+        }
+        if !useGemini {
+            if trip.startsAt == nil { trip.startsAt = defaultStart }
+            if trip.stops.isEmpty {
+                let count = min(3, max(1, duration / 35))
+                setStops(Array(places.prefix(count)))
+            }
+            sortStops()
+            return
+        }
         let candidates = places.enumerated().map { "\($0.offset): \($0.element.name) | \($0.element.address)" }
             .joined(separator: "\n")
         do {
@@ -662,6 +734,7 @@ struct Home: View {
     }
 
     private func setStops(_ places: [Place]) {
+        if trip.startsAt == nil { trip.startsAt = defaultStart }
         let ids = Set(places.map(\.id))
         trip.stops = places
         trip.completed.formIntersection(ids)
@@ -674,12 +747,14 @@ struct Home: View {
             activityMessage = "Live Activity đang tắt trong cài đặt hệ thống."
             return
         }
-        let now = Date()
-        let end = now.addingTimeInterval(Double(trip.duration) * 60)
-        let stops = trip.stops.prefix(8).map { place in
-            HenDiActivityAttributes.Stop(emoji: "📍", name: place.name, address: place.address,
-                latitude: place.latitude, longitude: place.longitude, startAt: now, endAt: end,
-                durationMinutes: 0, fallbackTravelMinutesToNext: nil)
+        let slots = Array(timeline.prefix(8))
+        guard let first = slots.first, let last = slots.last else { return }
+        let now = first.start
+        let end = last.end
+        let stops = slots.map { slot in
+            HenDiActivityAttributes.Stop(emoji: "📍", name: slot.place.name, address: slot.place.address,
+                latitude: slot.place.latitude, longitude: slot.place.longitude, startAt: slot.start, endAt: slot.end,
+                durationMinutes: slot.minutes, fallbackTravelMinutesToNext: nil)
         }
         let attributes = HenDiActivityAttributes(appointmentID: UUID().uuidString, planID: "v2",
             title: "Hẹn Đi", startAt: now, endAt: end, stops: stops)
