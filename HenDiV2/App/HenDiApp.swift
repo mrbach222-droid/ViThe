@@ -47,6 +47,8 @@ struct Trip: Codable {
     var duration = 180
     var preferences = ""
     var startsAt: Date?
+    var dayPhases: [String: Int]?
+    var dayDistrict: String?
 
     var isValidBackup: Bool {
         let stopIDs = Set(stops.map(\.id))
@@ -85,6 +87,8 @@ struct Home: View {
     @State private var city = ""
     @State private var plannerArea = ""
     @State private var waitingForGPS = false
+    @State private var pendingDay: (places: [Place], district: String, date: Date)?
+    @State private var confirmDay = false
     @State private var query = ""
     @State private var results: [Place] = []
     @State private var searchTask: Task<Void, Never>?
@@ -166,6 +170,13 @@ struct Home: View {
                 restored = backup
                 confirmRestore = true
             } catch { settingsMessage = error.localizedDescription }
+        }
+        .alert("Thay lịch hiện tại bằng lịch cả ngày?", isPresented: $confirmDay) {
+            Button("Giữ lịch cũ", role: .cancel) { pendingDay = nil }
+            Button("Dùng lịch mới") {
+                if let day = pendingDay { applyDay(day.places, district: day.district, date: day.date) }
+                pendingDay = nil
+            }
         }
         .confirmationDialog("Thay các điểm dừng hiện tại bằng phương án đã chọn?", isPresented: $confirmPlan,
                             titleVisibility: .visible) {
@@ -313,12 +324,9 @@ struct Home: View {
                 Text("Hẹn Đi lo!").font(.subheadline)
                 Button {
                     tab = "plan"
-                    guard trip.stops.isEmpty, activity == nil else { return }
-                    plannerArea = ""
-                    selectQuickTime(Date())
-                    Task { await generatePlan(useGemini: false, mixStops: true) }
+                    Task { await randomDay() }
                 } label: {
-                    Label(trip.stops.isEmpty ? "Lên lịch quanh tôi" : "Xem lịch trình của tôi", systemImage: "sparkles")
+                    Label("Ngẫu nhiên cả ngày", systemImage: "sparkles")
                         .font(.headline).foregroundStyle(Color(white: 0.12))
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
                         .background(coral, in: .rect(cornerRadius: 15))
@@ -392,11 +400,12 @@ struct Home: View {
                 }
                 Button {
                     if !trip.stops.contains(where: { $0.id == place.id }) {
+                        guard trip.dayPhases == nil else { return }
                         trip.stops.append(place)
                         persist()
                     }
                 } label: { Label("Thêm vào lịch trình", systemImage: "plus.circle").labelStyle(.iconOnly) }
-                .disabled(trip.stops.contains { $0.id == place.id })
+                .disabled(trip.dayPhases != nil || trip.stops.contains { $0.id == place.id })
             }
             .buttonStyle(.borderless)
         }
@@ -424,6 +433,13 @@ struct Home: View {
                 }
             }
             Section("Tạo lịch trình") {
+                Button("Ngẫu nhiên cả ngày theo quận", systemImage: "shuffle") {
+                    Task { await randomDay() }
+                }
+                .disabled(planning || activity != nil)
+                if let district = trip.dayDistrict {
+                    Label(district, systemImage: "location.fill")
+                }
                 HStack {
                     Button("Đi ngay") { selectQuickTime(Date()) }
                     Button("Tối nay") {
@@ -467,6 +483,9 @@ struct Home: View {
                 Section("Lịch theo giờ · dự kiến") {
                     ForEach(trip.stops) { place in
                         VStack(alignment: .leading, spacing: 8) {
+                            if let phase = trip.dayPhases?[place.id], Self.dayParts.indices.contains(phase) {
+                                Text(Self.dayParts[phase].title).font(.caption.bold()).foregroundStyle(coral)
+                            }
                             if let slot = timeline.first(where: { $0.place.id == place.id }) {
                                 Text("\(slot.start.formatted(date: .omitted, time: .shortened)) – \(slot.end.formatted(date: .omitted, time: .shortened))")
                                     .font(.subheadline.monospacedDigit()).foregroundStyle(coral)
@@ -485,6 +504,7 @@ struct Home: View {
                                 persist()
                             }), format: .number).keyboardType(.numberPad)
                         }
+                        .moveDisabled(trip.dayPhases != nil)
                     }
                     .onDelete { offsets in
                         for offset in offsets {
@@ -495,7 +515,7 @@ struct Home: View {
                         persist()
                     }
                     .onMove { trip.stops.move(fromOffsets: $0, toOffset: $1); persist() }
-                    if trip.stops.count > 1 {
+                    if trip.stops.count > 1, trip.dayPhases == nil {
                         Button("Sắp theo điểm gần nhất") { sortStops() }
                     }
                 }
@@ -703,6 +723,14 @@ struct Home: View {
     }
 
     private var timeline: [TimeSlot] {
+        if let phases = trip.dayPhases, let date = trip.startsAt {
+            return trip.stops.compactMap { place in
+                guard let index = phases[place.id], Self.dayParts.indices.contains(index) else { return nil }
+                let part = Self.dayParts[index]
+                guard let start = Calendar.current.date(bySettingHour: part.hour, minute: 0, second: 0, of: date) else { return nil }
+                return TimeSlot(place: place, start: start, end: start.addingTimeInterval(Double(part.minutes) * 60), minutes: part.minutes)
+            }.sorted { $0.start < $1.start }
+        }
         let count = trip.stops.count
         guard count > 0 else { return [] }
         let gap = count > 1 ? min(10, max(0, (trip.duration - count) / (count - 1))) : 0
@@ -717,6 +745,84 @@ struct Home: View {
             return TimeSlot(place: place, start: arrival,
                             end: arrival.addingTimeInterval(Double(minutes) * 60), minutes: minutes)
         }
+    }
+
+    private static let dayParts: [(title: String, query: String, hour: Int, minutes: Int)] = [
+        ("Sáng · Ăn sáng", "quán ăn sáng", 8, 60),
+        ("Trưa · Ăn trưa", "quán ăn trưa", 12, 60),
+        ("Chiều · Cà phê", "quán cà phê", 15, 90),
+        ("Tối · Ăn tối", "nhà hàng", 19, 90)
+    ]
+
+    private func randomDay() async {
+        guard !planning, activity == nil else { return }
+        planning = true
+        waitingForGPS = true
+        planText = ""
+        recommendations = []
+        defer { planning = false; waitingForGPS = false }
+        guard let location = await search.currentPlannerLocation() else {
+            planText = "Chưa lấy được GPS. Hãy bật quyền vị trí chính xác cho Hẹn Đi rồi thử lại."
+            return
+        }
+        waitingForGPS = false
+        do {
+            let placemark = try await CLGeocoder().reverseGeocodeLocation(
+                location, preferredLocale: Locale(identifier: "vi_VN")
+            ).first
+            let region = placemark?.administrativeArea ?? ""
+            let district = [placemark?.subAdministrativeArea, placemark?.locality, placemark?.subLocality]
+                .compactMap { $0 }
+                .first { !$0.isEmpty && $0 != region }
+            guard let district else {
+                planText = "Bản đồ chưa xác định được quận hoặc phường từ GPS."
+                return
+            }
+            let area = [district, region].filter { !$0.isEmpty }.joined(separator: ", ")
+            let districtName = normalizedArea(district)
+            var picks: [Place] = []
+            for part in Self.dayParts {
+                let candidates = try await search.search(part.query, city: area).filter { place in
+                    let address = normalizedArea(place.address)
+                    return address.contains(districtName) && place.location.distance(from: location) <= 15_000 &&
+                        !picks.contains { $0.id == place.id }
+                }
+                guard let place = candidates.filter({ candidate in !trip.stops.contains(where: { $0.id == candidate.id }) }).randomElement()
+                    ?? candidates.randomElement() else {
+                    planText = "\(area): chưa tìm được địa điểm cho chặng \(part.title.lowercased())."
+                    return
+                }
+                picks.append(place)
+            }
+            let now = Date()
+            let calendar = Calendar.current
+            let morning = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: now) ?? now
+            let date = now <= morning ? now : (calendar.date(byAdding: .day, value: 1, to: now) ?? now)
+            if trip.stops.isEmpty { applyDay(picks, district: area, date: date) }
+            else {
+                pendingDay = (picks, area, date)
+                confirmDay = true
+            }
+        } catch {
+            planText = "Apple Maps chưa trả được địa bàn hoặc địa điểm. Hãy thử lại."
+        }
+    }
+
+    private func normalizedArea(_ value: String) -> String {
+        let words = value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "vi_VN"))
+            .split { !$0.isLetter && !$0.isNumber }
+        return " " + words.joined(separator: " ") + " "
+    }
+
+    private func applyDay(_ places: [Place], district: String, date: Date) {
+        setStops(places)
+        trip.completed = []
+        trip.expenses = [:]
+        trip.startsAt = date
+        trip.dayDistrict = district
+        trip.dayPhases = Dictionary(uniqueKeysWithValues: places.enumerated().map { ($0.element.id, $0.offset) })
+        persist()
+        planText = "Lịch cả ngày · \(date.formatted(date: .abbreviated, time: .omitted)). Giờ ghé dự kiến, chưa xác nhận giờ mở cửa."
     }
 
     private func selectQuickTime(_ date: Date) {
@@ -812,6 +918,8 @@ struct Home: View {
     }
 
     private func setStops(_ places: [Place]) {
+        trip.dayPhases = nil
+        trip.dayDistrict = nil
         if trip.startsAt == nil { trip.startsAt = defaultStart }
         let ids = Set(places.map(\.id))
         trip.stops = places
