@@ -291,7 +291,7 @@ struct Home: View {
                                 Link("Tạ Hiện · Christophe95 · CC BY-SA 4.0",
                                      destination: URL(string: "https://commons.wikimedia.org/wiki/File:T%E1%BA%A1_Hi%E1%BB%87n_Street.jpg")!)
                                     .font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                                    .padding(7).background(.black.opacity(0.7), in: .capsule()).padding(10)
+                                    .padding(7).background(Color.black.opacity(0.7), in: Capsule()).padding(10)
                             }
                     } else {
                         LinearGradient(colors: [Color(red: 0.39, green: 0.11, blue: 0.19), Color(white: 0.10)],
