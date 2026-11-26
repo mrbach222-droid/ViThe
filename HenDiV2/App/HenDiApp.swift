@@ -374,7 +374,7 @@ struct Home: View {
                 Link("Trang của địa điểm", destination: url).font(.caption)
             }
             HStack {
-                Button("Chỉ đường", systemImage: "arrow.triangle.turn.up.right.diamond") { place.navigate() }
+                Button("Chỉ đường Google Maps", systemImage: "arrow.triangle.turn.up.right.diamond") { place.navigate() }
                 Button {
                     if trip.favorites.contains(where: { $0.id == place.id }) {
                         trip.favorites.removeAll { $0.id == place.id }
@@ -427,7 +427,7 @@ struct Home: View {
                             }
                             Text(place.name).font(.headline)
                             if !place.address.isEmpty { Text(place.address).font(.subheadline).foregroundStyle(.secondary) }
-                            Button("Chỉ đường") { place.navigate() }.buttonStyle(.borderless)
+                            Button("Chỉ đường Google Maps") { place.navigate() }.buttonStyle(.borderless)
                             Toggle("Đã đến", isOn: Binding(get: { trip.completed.contains(place.id) }, set: { value in
                                 if value { trip.completed.insert(place.id) }
                                 else { trip.completed.remove(place.id) }
@@ -465,7 +465,7 @@ struct Home: View {
                     .disabled(planning || activity != nil)
                 Button("Gợi ý 3 phương án bằng Gemini", systemImage: "sparkles") { Task { await generatePlan(useGemini: true) } }
                     .disabled(planning || activity != nil)
-                Text("Lịch nhanh dùng Apple Maps. Khoảng đệm giữa các điểm tối đa 10 phút, chưa tính giao thông hoặc giờ mở cửa.")
+                Text("Lịch nhanh tìm địa điểm bằng Apple Maps và dùng được khi chưa nhập Gemini. Khoảng đệm giữa các điểm tối đa 10 phút, chưa tính giao thông hoặc giờ mở cửa.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if planning { ProgressView(waitingForGPS ? "Đang lấy vị trí GPS…" : "Đang tạo lịch trình…") }
                 if !planText.isEmpty { Text(planText).textSelection(.enabled) }

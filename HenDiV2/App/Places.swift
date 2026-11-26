@@ -2,6 +2,7 @@ import CoreLocation
 import Foundation
 import MapKit
 import SwiftUI
+import UIKit
 
 struct Place: Identifiable, Codable, Equatable {
     let id: String
@@ -16,9 +17,18 @@ struct Place: Identifiable, Codable, Equatable {
     var coordinate: CLLocationCoordinate2D { location.coordinate }
 
     @MainActor func navigate() {
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
-        item.name = name
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
+        guard CLLocationCoordinate2DIsValid(coordinate) else { return }
+        var directions = URLComponents()
+        directions.scheme = "https"
+        directions.host = "www.google.com"
+        directions.path = "/maps/dir/"
+        directions.queryItems = [
+            URLQueryItem(name: "api", value: "1"),
+            URLQueryItem(name: "destination", value: "\(latitude),\(longitude)")
+        ]
+        if let url = directions.url {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        }
     }
 }
 
