@@ -1,19 +1,31 @@
 name: Hẹn Đi v2 iOS
 on:
+  workflow_dispatch:
   push:
-    branches: [hendi-v2.0.0-development]
-    paths: [HenDiV2/**, .github/workflows/hendi-v2.yml]
+    branches: [hendi-v2.0.0-development, main]
+    paths:
+      - "HenDiV2/**"
+      - "HenDiV2_Update.zip"
+      - ".github/workflows/hendi-v2.yml"
+
 permissions:
-  contents: read
+  contents: write
+
 jobs:
   build:
-    # Repository owner confirmed no payment method is on file for this build.
     runs-on: macos-26
-    timeout-minutes: 18
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+
+      - name: Extract source bundle if uploaded via GitHub Web
+        run: |
+          if [ -f HenDiV2_Update.zip ]; then
+            echo "Extracting HenDiV2_Update.zip..."
+            echo "ZIP_UPLOADED=true" >> "$GITHUB_ENV"
+            unzip -o HenDiV2_Update.zip -d .
+          fi
+
       - name: Generate Xcode project
         working-directory: HenDiV2
         run: |
@@ -21,7 +33,8 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version | awk 'int($1) >= 26 { ok=1 } END { exit !ok }'
           command -v xcodegen || brew install xcodegen
           xcodegen
-      - name: Package unsigned IPA
+
+      - name: Build & Package Unsigned IPA (v2.1.0)
         working-directory: HenDiV2
         run: |
           set -euo pipefail
@@ -30,29 +43,60 @@ jobs:
           ditto build/Build/Products/Release-iphoneos/HenDi.app build/Payload/HenDi.app
           test -d build/Payload/HenDi.app/PlugIns/HenDiLiveActivity.appex
           cd build
-          ditto -c -k --keepParent Payload HenDi_v2.0.6.ipa
-      - uses: actions/upload-artifact@v4
+          ditto -c -k --keepParent Payload HenDi_v2.1.0.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: HenDi_v2.0.6
-          path: HenDiV2/build/HenDi_v2.0.6.ipa
+          name: HenDi_v2.1.0_IPA
+          path: HenDiV2/build/HenDi_v2.1.0.ipa
           if-no-files-found: error
-      - name: Capture simulator launch
+
+      - name: Verify Simulator Launch & Capture Screenshots
         working-directory: HenDiV2
         run: |
           set -euo pipefail
-          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"] in {"iPhone 15 Pro Max", "iPhone 17 Pro Max"}))')
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"] in {"iPhone 15 Pro Max", "iPhone 16 Pro Max", "iPhone 17 Pro Max"}))')
           xcrun simctl boot "$device"
           xcodebuild -scheme HenDi -configuration Debug -sdk iphonesimulator -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
           xcrun simctl bootstatus "$device"
           xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/HenDi.app
           xcrun simctl launch "$device" vn.ngocbach.hendi.personal
           sleep 4
-          xcrun simctl io "$device" screenshot build/HenDi-Discovery.png
+          xcrun simctl io "$device" screenshot build/HenDi-Home-Light.png
           xcrun simctl ui "$device" appearance dark
           sleep 2
-          xcrun simctl io "$device" screenshot build/HenDi-Discovery-Dark.png
-      - uses: actions/upload-artifact@v4
+          xcrun simctl io "$device" screenshot build/HenDi-Home-Dark.png
+
+      - name: Upload Simulator Screenshots
+        uses: actions/upload-artifact@v4
         with:
-          name: HenDi-simulator
+          name: HenDi_v2.1.0_Screenshots
           path: HenDiV2/build/*.png
           if-no-files-found: error
+
+      - name: Publish GitHub Release (IPA + Screenshots)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: hendi-v2.1.0
+          name: "Hẹn Đi v2.1.0 — Liquid Glass AI Itinerary Planner (iOS IPA)"
+          body: |
+            ### ✨ Hẹn Đi v2.1.0 — “Đi đâu? Ăn gì? Hẹn Đi lo!”
+            - **5 màn hình Liquid Glass Native iOS**: Trang chủ (`HẸN ĐI NGAY`), Sở thích, Lịch trình 4 buổi (Sáng · Trưa · Chiều · Tối), Bản đồ lộ trình, Cá nhân.
+            - **Dữ liệu địa điểm thực tế 4 lớp (0 Hallucination)**: Google Places (tùy chọn) + OpenStreetMap Overpass + Apple MapKit + Dữ liệu xác minh lưu cục bộ Việt Nam.
+            - **AI chỉnh sửa từng phần**: Đổi lẻ từng quán, tìm điểm gần hơn, giảm chi phí, chế độ trời mưa, đổi riêng 1 buổi, hoặc yêu cầu ngôn ngữ tự nhiên.
+            - **Chỉ đường thông minh**: Ưu tiên Google Maps (hỗ trợ cả tuyến nhiều điểm dừng & dự phòng trình duyệt) + Apple Maps + Dynamic Island Live Activity.
+            - **Cài đặt lên iPhone**: Tải `HenDi_v2.1.0.ipa` bên dưới và ký cài bằng **SideStore / AltStore / Sideloadly / ESign / TrollStore**.
+          files: |
+            HenDiV2/build/HenDi_v2.1.0.ipa
+            HenDiV2/build/HenDi-Home-Light.png
+            HenDiV2/build/HenDi-Home-Dark.png
+
+      - name: Sync extracted Swift directory tree back to branch
+        if: env.ZIP_UPLOADED == 'true'
+        run: |
+          rm -rf HenDiV2/build HenDiV2/HenDiV2.xcodeproj HenDiV2/Generated HenDiV2_Update.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A HenDiV2 HenDiV2_Update.zip
+          git diff --cached --quiet || (git commit -m "chore(HenDiV2): unpack verified v2.1.0 Swift source tree [skip ci]" && git push origin HEAD:${GITHUB_REF_NAME})
