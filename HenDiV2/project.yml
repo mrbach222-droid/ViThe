@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.0.6"
-    CURRENT_PROJECT_VERSION: "206"
+    MARKETING_VERSION: "2.1.0"
+    CURRENT_PROJECT_VERSION: "210"
 targets:
   HenDi:
     type: application
@@ -19,7 +19,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: vn.ngocbach.hendi.personal
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Hẹn Đi
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Hẹn Đi dùng vị trí để tìm địa điểm gần bạn.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Hẹn Đi dùng vị trí của bạn để gợi ý địa điểm thực tế trong bán kính đã chọn.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -28,8 +28,11 @@ targets:
       properties:
         CFBundleURLTypes:
           - CFBundleURLSchemes: [hendi]
+        LSApplicationQueriesSchemes:
+          - comgooglemaps
+          - comgooglemaps-x-callback
         CFBundleDisplayName: Hẹn Đi
-        NSLocationWhenInUseUsageDescription: Hẹn Đi dùng vị trí để tìm địa điểm gần bạn.
+        NSLocationWhenInUseUsageDescription: Hẹn Đi dùng vị trí của bạn để gợi ý địa điểm thực tế trong bán kính đã chọn.
         NSSupportsLiveActivities: true
         UILaunchScreen: {}
     dependencies:
