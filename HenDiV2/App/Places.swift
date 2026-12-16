@@ -681,6 +681,14 @@ actor PlacesService {
                     return resp.mapItems.prefix(8).compactMap { item -> VerifiedPlace? in
                         guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines),
                               !name.isEmpty else { return nil }
+                        // Bỏ kết quả chỉ là tên đường/phố trơn (không phải điểm đến thật).
+                        guard item.pointOfInterestCategory != nil else { return nil }
+                        let lowerName = name.lowercased()
+                        if let street = item.placemark.thoroughfare?.lowercased(),
+                           lowerName == street || lowerName == "đường \(street)" || lowerName == "phố \(street)" {
+                            return nil
+                        }
+                        if (lowerName.hasPrefix("đường ") || lowerName.hasPrefix("phố ")) && name.count < 22 { return nil }
                         let coord = item.placemark.coordinate
                         guard CLLocationCoordinate2DIsValid(coord) else { return nil }
                         let loc = CLLocation(latitude: coord.latitude, longitude: coord.longitude)

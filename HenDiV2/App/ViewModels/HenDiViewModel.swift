@@ -169,7 +169,11 @@ final class HenDiViewModel: ObservableObject {
         activePlan = plan
         upsertHistory(plan)
         saveState()
-        syncLiveActivityIfRunning()
+        if liveActivity == nil {
+            startLiveActivity()
+        } else {
+            syncLiveActivityIfRunning()
+        }
 
         isGenerating = false
         progressMessage = ""

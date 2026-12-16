@@ -1,4 +1,21 @@
 import SwiftUI
+import UIKit
+
+/// Gắn thanh "Xong" lên mọi bàn phím và cho phép chạm ra ngoài để hạ bàn phím.
+enum KeyboardDismisser {
+    static func install() {
+        NotificationCenter.default.addObserver(forName: UITextField.textDidBeginEditingNotification, object: nil, queue: .main) { note in
+            guard let field = note.object as? UITextField, field.inputAccessoryView == nil else { return }
+            let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: 44))
+            bar.items = [
+                UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+                UIBarButtonItem(title: "Xong", style: .done, target: field, action: #selector(UIResponder.resignFirstResponder))
+            ]
+            field.inputAccessoryView = bar
+            field.reloadInputViews()
+        }
+    }
+}
 
 @main
 struct HenDiApp: App {
@@ -10,6 +27,8 @@ struct HenDiApp: App {
         WindowGroup {
             RootTabView(viewModel: viewModel)
                 .tint(HenDiTheme.brandRose)
+                .scrollDismissesKeyboard(.interactively)
+                .onAppear { KeyboardDismisser.install() }
                 .overlay {
                     if showSplash {
                         HenDiSplashView()

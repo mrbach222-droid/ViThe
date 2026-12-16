@@ -608,7 +608,7 @@ struct ProfileView: View {
             do {
                 let res = try await Gemini.shared.generateWithModel(
                     "Chỉ trả lời đúng 1 từ: OK",
-                    maxTokens: 16,
+                    maxTokens: 64,
                     testingKey: candidate.isEmpty ? nil : candidate
                 )
                 if !candidate.isEmpty {

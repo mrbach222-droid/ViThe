@@ -6,6 +6,7 @@ struct MapRouteView: View {
     @ObservedObject var viewModel: HenDiViewModel
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var selectedPeriodFilter: DayPeriod? = nil
+    @State private var streetPolylines: [MKPolyline] = []
 
     private var displayedItems: [ItineraryItem] {
         guard let plan = viewModel.activePlan else { return [] }
@@ -23,7 +24,7 @@ struct MapRouteView: View {
         return displayedItems.first
     }
 
-    private var routeCoordinates: [CLLocationCoordinate2D] {
+    private var fallbackRouteCoordinates: [CLLocationCoordinate2D] {
         var coords: [CLLocationCoordinate2D] = []
         if let gps = viewModel.locationService.currentLocation?.coordinate,
            selectedPeriodFilter == nil,
@@ -36,6 +37,11 @@ struct MapRouteView: View {
         return coords
     }
 
+    private var routeTaskKey: String {
+        let ids = displayedItems.map(\.id).joined(separator: "|")
+        return "\(viewModel.activePlan?.id ?? "")-\(selectedPeriodFilter?.rawValue ?? "all")-\(ids)"
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -43,14 +49,29 @@ struct MapRouteView: View {
                     Map(position: $cameraPosition) {
                         UserAnnotation()
 
-                        MapCircle(
-                            center: plan.centerCoordinate,
-                            radius: CLLocationDistance(plan.radiusKm * 1_000)
+                        // Vòng ranh giới bán kính bằng đường nét đứt trong suốt (không bao giờ tô nền đen như MapCircle)
+                        MapPolyline(
+                            coordinates: Self.radiusRingCoordinates(
+                                center: plan.centerCoordinate,
+                                radiusMeters: Double(plan.radiusKm * 1_000)
+                            )
                         )
-                        .stroke(HenDiTheme.brandRose.opacity(0.32), lineWidth: 1.5)
+                        .stroke(
+                            HenDiTheme.brandRose.opacity(0.42),
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [7, 6])
+                        )
 
-                        if routeCoordinates.count >= 2 {
-                            MapPolyline(coordinates: routeCoordinates)
+                        // Ưu tiên vẽ tuyến đường thực tế bám theo mặt phố từ MKDirections; dự phòng đường nối trực tiếp khi offline
+                        if !streetPolylines.isEmpty {
+                            ForEach(Array(streetPolylines.enumerated()), id: \.offset) { _, polyline in
+                                MapPolyline(polyline)
+                                    .stroke(
+                                        HenDiTheme.brandRose,
+                                        style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
+                                    )
+                            }
+                        } else if fallbackRouteCoordinates.count >= 2 {
+                            MapPolyline(coordinates: fallbackRouteCoordinates)
                                 .stroke(
                                     HenDiTheme.brandRose,
                                     style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
@@ -74,6 +95,18 @@ struct MapRouteView: View {
                     .mapControls {
                         MapCompass()
                     }
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        floatingTopBar(plan: plan)
+                            .padding(.horizontal, 14)
+                            .padding(.top, 6)
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if let current = selectedItem {
+                            selectedStopCard(current, allItems: displayedItems)
+                                .padding(.horizontal, 14)
+                                .padding(.bottom, 8)
+                        }
+                    }
                     .onAppear {
                         syncInitialCamera(plan: plan)
                     }
@@ -83,16 +116,9 @@ struct MapRouteView: View {
                             focusCamera(on: target.place.coordinate)
                         }
                     }
-
-                    VStack {
-                        floatingTopBar(plan: plan)
-                        Spacer()
-                        if let current = selectedItem {
-                            selectedStopCard(current, allItems: displayedItems)
-                        }
+                    .task(id: routeTaskKey) {
+                        await loadStreetPolylines(transport: plan.transport)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
                 } else {
                     ZStack {
                         LiquidAmbientBackground()
@@ -127,6 +153,64 @@ struct MapRouteView: View {
             }
             .navigationTitle("Bản đồ lộ trình")
             .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    // MARK: - Vòng Bán Kính Nét Đứt Không Tô Đen
+
+    private static func radiusRingCoordinates(
+        center: CLLocationCoordinate2D,
+        radiusMeters: Double,
+        segments: Int = 72
+    ) -> [CLLocationCoordinate2D] {
+        guard radiusMeters > 0, segments >= 12 else { return [] }
+        let earthRadius = 6_378_137.0
+        let latRad = center.latitude * .pi / 180.0
+        let lonRad = center.longitude * .pi / 180.0
+        let angularDist = radiusMeters / earthRadius
+
+        return (0...segments).map { step in
+            let bearing = (Double(step) / Double(segments)) * 2.0 * .pi
+            let sinLat = sin(latRad) * cos(angularDist) + cos(latRad) * sin(angularDist) * cos(bearing)
+            let destLat = asin(min(1.0, max(-1.0, sinLat)))
+            let y = sin(bearing) * sin(angularDist) * cos(latRad)
+            let x = cos(angularDist) - sin(latRad) * sin(destLat)
+            let destLon = lonRad + atan2(y, x)
+            return CLLocationCoordinate2D(
+                latitude: destLat * 180.0 / .pi,
+                longitude: destLon * 180.0 / .pi
+            )
+        }
+    }
+
+    // MARK: - Tải Tuyến Đường Thực Tế Theo Phố Bằng MKDirections
+
+    private func loadStreetPolylines(transport: TransportMode) async {
+        let coords = fallbackRouteCoordinates
+        guard coords.count >= 2 else {
+            streetPolylines = []
+            return
+        }
+        var built: [MKPolyline] = []
+        let mkType: MKDirectionsTransportType = switch transport {
+        case .walking: .walking
+        case .transit: .automobile
+        case .car, .motorbike: .automobile
+        }
+
+        for idx in 0..<(coords.count - 1) {
+            if Task.isCancelled { return }
+            let req = MKDirections.Request()
+            req.source = MKMapItem(placemark: MKPlacemark(coordinate: coords[idx]))
+            req.destination = MKMapItem(placemark: MKPlacemark(coordinate: coords[idx + 1]))
+            req.transportType = mkType
+            if let resp = try? await MKDirections(request: req).calculate(),
+               let poly = resp.routes.first?.polyline {
+                built.append(poly)
+            }
+        }
+        if !Task.isCancelled {
+            streetPolylines = built
         }
     }
 
@@ -219,10 +303,7 @@ struct MapRouteView: View {
                                 isSelected: selectedPeriodFilter == period
                             ) {
                                 selectedPeriodFilter = period
-                                if let first = plan.items(for: period).first {
-                                    viewModel.focusedMapItemID = first.id
-                                    focusCamera(on: first.place.coordinate)
-                                }
+                                fitAllStops(plan: plan)
                             }
                         }
                     }
@@ -315,7 +396,7 @@ struct MapRouteView: View {
         .liquidGlassCard(cornerRadius: 22)
     }
 
-    // MARK: - Điều Khiển Camera Bản Đồ
+    // MARK: - Điều Khiển Camera Bản Đồ (Căn Vừa Khít Các Điểm Dừng Không Bị Chụm)
 
     private func syncInitialCamera(plan: ItineraryPlan) {
         if let focusedID = viewModel.focusedMapItemID,
@@ -331,21 +412,39 @@ struct MapRouteView: View {
             cameraPosition = .region(
                 MKCoordinateRegion(
                     center: coordinate,
-                    latitudinalMeters: 1_800,
-                    longitudinalMeters: 1_800
+                    latitudinalMeters: 950,
+                    longitudinalMeters: 950
                 )
             )
         }
     }
 
     private func fitAllStops(plan: ItineraryPlan) {
-        let spanMeters = max(2_500, Double(plan.radiusKm) * 1_800)
+        let coords = displayedItems.map(\.place.coordinate)
+        guard !coords.isEmpty else { return }
+
+        if coords.count == 1 {
+            focusCamera(on: coords[0])
+            return
+        }
+
+        let lats = coords.map(\.latitude)
+        let lons = coords.map(\.longitude)
+        guard let minLat = lats.min(), let maxLat = lats.max(),
+              let minLon = lons.min(), let maxLon = lons.max() else { return }
+
+        let center = CLLocationCoordinate2D(
+            latitude: (minLat + maxLat) / 2.0,
+            longitude: (minLon + maxLon) / 2.0
+        )
+        let latDelta = max(0.012, (maxLat - minLat) * 1.55)
+        let lonDelta = max(0.012, (maxLon - minLon) * 1.55)
+
         withAnimation(.easeInOut(duration: 0.4)) {
             cameraPosition = .region(
                 MKCoordinateRegion(
-                    center: plan.centerCoordinate,
-                    latitudinalMeters: spanMeters,
-                    longitudinalMeters: spanMeters
+                    center: center,
+                    span: MKCoordinateSpan(latitudeDelta: latDelta, longitudeDelta: lonDelta)
                 )
             )
         }

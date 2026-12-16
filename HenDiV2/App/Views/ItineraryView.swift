@@ -479,6 +479,7 @@ private struct ItineraryStopCard: View {
     let onFindCloser: () -> Void
     let onToggleSavePlace: () -> Void
     let onToggleCompleted: () -> Void
+    @State private var reasonExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -572,6 +573,17 @@ private struct ItineraryStopCard: View {
                 Text("💡 \(item.reason)")
                     .font(.subheadline)
                     .foregroundStyle(.primary.opacity(0.92))
+                    .lineLimit(reasonExpanded ? nil : 3)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if item.reason.count > 120 {
+                    Button(reasonExpanded ? "Thu gọn" : "Xem thêm") {
+                        withAnimation(.easeInOut(duration: 0.2)) { reasonExpanded.toggle() }
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(HenDiTheme.brandRose)
+                    .buttonStyle(.plain)
+                }
 
                 if let mustTry = item.place.mustTry, !mustTry.isEmpty {
                     Text("✨ Nên thử: \(mustTry)")
